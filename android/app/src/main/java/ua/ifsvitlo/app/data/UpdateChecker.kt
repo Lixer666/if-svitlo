@@ -1,9 +1,14 @@
 package ua.ifsvitlo.app.data
 
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ua.ifsvitlo.app.BuildConfig
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -71,5 +76,57 @@ object UpdateChecker {
             if (r < l) return false
         }
         return false
+    }
+
+    suspend fun downloadAndInstallApk(
+        context: Context,
+        downloadUrl: String,
+        onProgress: (Float) -> Unit
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val apkFile = File(updatesDir, "update.apk")
+
+            val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 30000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "if-svitlo-android")
+            }
+            if (conn.responseCode !in 200..299) return@withContext false
+
+            val totalBytes = conn.contentLengthLong.coerceAtLeast(1L)
+            var downloaded = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(apkFile).use { output ->
+                    val buf = ByteArray(8192)
+                    var read: Int
+                    while (input.read(buf).also { read = it } != -1) {
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        withContext(Dispatchers.Main) {
+                            onProgress((downloaded.toFloat() / totalBytes).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+            }
+
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            withContext(Dispatchers.Main) {
+                context.startActivity(intent)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 }

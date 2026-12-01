@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ua.ifsvitlo.app.data.*
 import java.time.LocalTime
 import kotlin.math.cos
@@ -76,7 +77,10 @@ fun MainScreen(
     var queueMenuExpanded by remember { mutableStateOf(false) }
     var widgetMenuExpanded by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         availableUpdate = UpdateChecker.checkForUpdate()
@@ -91,27 +95,61 @@ fun MainScreen(
 
     availableUpdate?.let { update ->
         AlertDialog(
-            onDismissRequest = { availableUpdate = null },
+            onDismissRequest = { if (!isDownloadingUpdate) availableUpdate = null },
             containerColor = CardDark,
             titleContentColor = Color.White,
             textContentColor = Color(0xFFCBD5E1),
             title = { Text("Доступне оновлення v${update.version}", fontWeight = FontWeight.Bold) },
-            text = { Text(update.releaseNotes, fontSize = 14.sp) },
+            text = {
+                Column {
+                    Text(update.releaseNotes, fontSize = 14.sp)
+                    if (isDownloadingUpdate) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        LinearProgressIndicator(
+                            progress = { downloadProgress },
+                            color = AccentSky,
+                            trackColor = SecondaryDark,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Завантаження: ${(downloadProgress * 100).toInt()}%",
+                            fontSize = 12.sp,
+                            color = AccentSky
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 Button(
+                    enabled = !isDownloadingUpdate,
                     onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
-                        context.startActivity(intent)
-                        availableUpdate = null
+                        isDownloadingUpdate = true
+                        downloadProgress = 0f
+                        scope.launch {
+                            val ok = UpdateChecker.downloadAndInstallApk(context, update.downloadUrl) {
+                                downloadProgress = it
+                            }
+                            isDownloadingUpdate = false
+                            if (ok) {
+                                availableUpdate = null
+                            } else {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                                context.startActivity(intent)
+                                availableUpdate = null
+                            }
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AccentSky, contentColor = BgDark)
                 ) {
-                    Text("Оновити", fontWeight = FontWeight.Bold)
+                    Text(if (isDownloadingUpdate) "Завантаження..." else "Оновити", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { availableUpdate = null }) {
-                    Text("Пізніше", color = Color(0xFF94A3B8))
+                if (!isDownloadingUpdate) {
+                    TextButton(onClick = { availableUpdate = null }) {
+                        Text("Пізніше", color = Color(0xFF94A3B8))
+                    }
                 }
             }
         )
