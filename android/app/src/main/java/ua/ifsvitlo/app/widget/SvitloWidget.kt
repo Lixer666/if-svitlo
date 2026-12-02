@@ -14,11 +14,15 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.*
 import androidx.glance.text.FontWeight
@@ -27,7 +31,9 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import ua.ifsvitlo.app.MainActivity
 import ua.ifsvitlo.app.data.*
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -36,11 +42,24 @@ class SvitloWidget : GlanceAppWidget() {
         val repo = ScheduleRepository(context)
         val queue = repo.getSelectedQueue()
         val mode = repo.getWidgetMode()
-        val schedule = repo.loadCache(queue)
+        val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+        var schedule = repo.loadCache(queue)
+        if (schedule == null || schedule.today.date != todayStr) {
+            schedule = repo.fetchSchedule(queue).getOrNull() ?: schedule
+        }
 
         provideContent {
             WidgetContent(queue = queue, mode = mode, schedule = schedule)
         }
+    }
+}
+
+class RefreshWidgetAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val repo = ScheduleRepository(context)
+        val queue = repo.getSelectedQueue()
+        repo.fetchSchedule(queue)
+        SvitloWidget().updateAll(context)
     }
 }
 
@@ -114,7 +133,14 @@ private fun WidgetContent(
             Image(
                 provider = ImageProvider(bmp),
                 contentDescription = "12h Clock",
-                modifier = GlanceModifier.size(62.dp)
+                modifier = GlanceModifier.size(62.dp).clickable(actionRunCallback<RefreshWidgetAction>())
+            )
+        } else {
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            Text(
+                text = "↻",
+                style = TextStyle(color = ColorProvider(Color(0xFF38BDF8)), fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                modifier = GlanceModifier.padding(4.dp).clickable(actionRunCallback<RefreshWidgetAction>())
             )
         }
     }
