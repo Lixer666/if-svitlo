@@ -1,6 +1,9 @@
 package ua.ifsvitlo.app.widget
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -29,6 +32,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.launch
 import ua.ifsvitlo.app.MainActivity
 import ua.ifsvitlo.app.data.*
 import java.time.LocalDate
@@ -284,4 +288,58 @@ private fun renderClock12hBitmap(intervals: List<TimeInterval>, now: LocalTime):
 
 class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SvitloWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        scheduleTick(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        cancelTick(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_TICK) {
+            val pendingResult = goAsync()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                try {
+                    SvitloWidget().updateAll(context)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val ACTION_TICK = "ua.ifsvitlo.app.WIDGET_TICK"
+
+        fun scheduleTick(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pi = tickPendingIntent(context)
+            alarmManager.setInexactRepeating(
+                AlarmManager.RTC,
+                System.currentTimeMillis() + 60_000L,
+                60_000L,
+                pi
+            )
+        }
+
+        fun cancelTick(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.cancel(tickPendingIntent(context))
+        }
+
+        private fun tickPendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, SvitloWidgetReceiver::class.java).apply { action = ACTION_TICK }
+            return PendingIntent.getBroadcast(
+                context,
+                2001,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+    }
 }
