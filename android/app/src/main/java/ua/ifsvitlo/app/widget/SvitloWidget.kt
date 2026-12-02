@@ -9,17 +9,18 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.SystemClock
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
@@ -32,11 +33,16 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import ua.ifsvitlo.app.MainActivity
+import ua.ifsvitlo.app.R
 import ua.ifsvitlo.app.data.*
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.cos
 import kotlin.math.sin
@@ -52,8 +58,15 @@ class SvitloWidget : GlanceAppWidget() {
             schedule = repo.fetchSchedule(queue).getOrNull() ?: schedule
         }
 
+        SvitloWidgetReceiver.scheduleNextTransition(context, schedule)
+
         provideContent {
-            WidgetContent(queue = queue, mode = mode, schedule = schedule)
+            WidgetContent(
+                packageName = context.packageName,
+                queue = queue,
+                mode = mode,
+                schedule = schedule
+            )
         }
     }
 }
@@ -69,6 +82,7 @@ class RefreshWidgetAction : ActionCallback {
 
 @Composable
 private fun WidgetContent(
+    packageName: String,
     queue: String,
     mode: WidgetDisplayMode,
     schedule: QueueSchedule?
@@ -81,20 +95,6 @@ private fun WidgetContent(
         LightStatus.OFF -> Color(0xFFEF4444)
         LightStatus.MAYBE -> Color(0xFFF59E0B)
         else -> Color(0xFF22C55E)
-    }
-
-    val timerText = if (info == null) {
-        "Оновіть у додатку"
-    } else if (info.nextChangeTime == null) {
-        "До кінця доби змін немає"
-    } else {
-        val actionWord = if (info.nextStatus == LightStatus.ON) "Увімкнуть" else "Вимкнуть"
-        val mins = info.secondsRemaining / 60
-        val h = mins / 60
-        val m = mins % 60
-        val dur = if (h > 0) "${h}г ${m}хв" else "${m}хв"
-        val target = if (info.isTomorrow) "завтра о ${info.nextChangeTime}" else "о ${info.nextChangeTime}"
-        "$actionWord через $dur ($target)"
     }
 
     Row(
@@ -115,13 +115,32 @@ private fun WidgetContent(
                 )
             )
             Spacer(modifier = GlanceModifier.height(2.dp))
-            Text(
-                text = timerText,
-                style = TextStyle(
-                    color = ColorProvider(Color(0xFFF8FAFC)),
-                    fontSize = 12.sp
+
+            if (info == null) {
+                Text(
+                    text = "Оновіть у додатку",
+                    style = TextStyle(color = ColorProvider(Color(0xFFF8FAFC)), fontSize = 12.sp)
                 )
-            )
+            } else if (info.nextChangeTime == null) {
+                Text(
+                    text = "До кінця доби змін немає",
+                    style = TextStyle(color = ColorProvider(Color(0xFFF8FAFC)), fontSize = 12.sp)
+                )
+            } else {
+                val actionWord = if (info.nextStatus == LightStatus.ON) "Увімкнуть" else "Вимкнуть"
+                val target = if (info.isTomorrow) "завтра о ${info.nextChangeTime}" else "о ${info.nextChangeTime}"
+                val chronoViews = RemoteViews(packageName, R.layout.widget_chronometer).apply {
+                    setChronometerCountDown(R.id.widget_timer, true)
+                    setChronometer(
+                        R.id.widget_timer,
+                        SystemClock.elapsedRealtime() + info.secondsRemaining * 1000L,
+                        "$actionWord через %s ($target)",
+                        true
+                    )
+                }
+                AndroidRemoteViews(chronoViews)
+            }
+
             if (schedule != null && mode == WidgetDisplayMode.BAR_24H) {
                 Spacer(modifier = GlanceModifier.height(6.dp))
                 WidgetBar12h(schedule.today.intervals, now.hour >= 12)
@@ -133,17 +152,26 @@ private fun WidgetContent(
 
         if (schedule != null && mode == WidgetDisplayMode.CLOCK_24H) {
             Spacer(modifier = GlanceModifier.width(8.dp))
-            val bmp = renderClock12hBitmap(schedule.today.intervals, now)
-            Image(
-                provider = ImageProvider(bmp),
-                contentDescription = "12h Clock",
-                modifier = GlanceModifier.size(62.dp).clickable(actionRunCallback<RefreshWidgetAction>())
-            )
+            val bmp = renderClock12hDialBitmap(schedule.today.intervals, now.hour >= 12)
+            val clockViews = RemoteViews(packageName, R.layout.widget_clock_layer).apply {
+                setImageViewBitmap(R.id.clock_dial_bg, bmp)
+            }
+            Box(
+                modifier = GlanceModifier
+                    .size(64.dp)
+                    .clickable(actionRunCallback<RefreshWidgetAction>())
+            ) {
+                AndroidRemoteViews(clockViews, modifier = GlanceModifier.fillMaxSize())
+            }
         } else {
             Spacer(modifier = GlanceModifier.width(6.dp))
             Text(
                 text = "↻",
-                style = TextStyle(color = ColorProvider(Color(0xFF38BDF8)), fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(
+                    color = ColorProvider(Color(0xFF38BDF8)),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                ),
                 modifier = GlanceModifier.padding(4.dp).clickable(actionRunCallback<RefreshWidgetAction>())
             )
         }
@@ -203,12 +231,12 @@ private fun WidgetGrid24h(intervals: List<TimeInterval>) {
     }
 }
 
-private fun renderClock12hBitmap(intervals: List<TimeInterval>, now: LocalTime): Bitmap {
-    val size = 180
+private fun renderClock12hDialBitmap(intervals: List<TimeInterval>, isPm: Boolean): Bitmap {
+    val size = 300
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
-    val stroke = 16f
-    val pad = 6f
+    val stroke = 26f
+    val pad = 10f
     val rect = RectF(pad + stroke / 2f, pad + stroke / 2f, size - pad - stroke / 2f, size - pad - stroke / 2f)
     val cx = size / 2f
     val cy = size / 2f
@@ -221,7 +249,6 @@ private fun renderClock12hBitmap(intervals: List<TimeInterval>, now: LocalTime):
     }
     canvas.drawCircle(cx, cy, radius - stroke / 2f, bgPaint)
 
-    val isPm = now.hour >= 12
     val halfStart = if (isPm) 720 else 0
     val halfEnd = if (isPm) 1440 else 720
 
@@ -245,43 +272,42 @@ private fun renderClock12hBitmap(intervals: List<TimeInterval>, now: LocalTime):
         }
     }
 
+    // 12 hour ticks
+    val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(180, 255, 255, 255)
+        strokeWidth = 3f
+    }
+    for (h in 0 until 12) {
+        val rad = Math.toRadians(-90.0 + (h / 12.0) * 360.0)
+        val r1 = radius - stroke / 2f - 4f
+        val r2 = r1 - 10f
+        canvas.drawLine(
+            cx + (r1 * cos(rad)).toFloat(),
+            cy + (r1 * sin(rad)).toFloat(),
+            cx + (r2 * cos(rad)).toFloat(),
+            cy + (r2 * sin(rad)).toFloat(),
+            tickPaint
+        )
+    }
+
     // Numbers 12, 1..11
     val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
-        textSize = 14f
+        textSize = 22f
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT_BOLD
     }
     for (h in 0 until 12) {
         val label = if (h == 0) "12" else "$h"
         val rad = Math.toRadians(-90.0 + (h / 12.0) * 360.0)
-        val lr = radius - stroke / 2f - 16f
+        val lr = radius - stroke / 2f - 30f
         canvas.drawText(
             label,
             cx + (lr * cos(rad)).toFloat(),
-            cy + (lr * sin(rad)).toFloat() + 5f,
+            cy + (lr * sin(rad)).toFloat() + 8f,
             numPaint
         )
     }
-
-    // Hour & minute hands
-    val hourIn12 = (now.hour % 12) + now.minute / 60f
-    val hRad = Math.toRadians(-90.0 + (hourIn12 / 12.0) * 360.0)
-    val hourPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        strokeWidth = 5f
-        strokeCap = Paint.Cap.ROUND
-    }
-    canvas.drawLine(cx, cy, cx + (radius * 0.42f * cos(hRad)).toFloat(), cy + (radius * 0.42f * sin(hRad)).toFloat(), hourPaint)
-
-    val mRad = Math.toRadians(-90.0 + (now.minute / 60.0) * 360.0)
-    val minPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.rgb(56, 189, 248)
-        strokeWidth = 3f
-        strokeCap = Paint.Cap.ROUND
-    }
-    canvas.drawLine(cx, cy, cx + (radius * 0.65f * cos(mRad)).toFloat(), cy + (radius * 0.65f * sin(mRad)).toFloat(), minPaint)
-    canvas.drawCircle(cx, cy, 4f, minPaint)
 
     return bmp
 }
@@ -289,31 +315,16 @@ private fun renderClock12hBitmap(intervals: List<TimeInterval>, now: LocalTime):
 class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SvitloWidget()
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: android.appwidget.AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        scheduleTick(context)
-    }
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        scheduleTick(context)
-    }
-
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        cancelTick(context)
+        cancelTransition(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_TICK) {
-            scheduleTick(context)
+        if (intent.action == ACTION_TRANSITION) {
             val pendingResult = goAsync()
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO).launch {
                 try {
                     SvitloWidget().updateAll(context)
                 } finally {
@@ -324,27 +335,55 @@ class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 
     companion object {
-        private const val ACTION_TICK = "ua.ifsvitlo.app.WIDGET_TICK"
+        private const val ACTION_TRANSITION = "ua.ifsvitlo.app.WIDGET_TRANSITION"
 
-        fun scheduleTick(context: Context) {
+        fun scheduleNextTransition(context: Context, schedule: QueueSchedule?) {
+            val now = LocalDateTime.now()
+            val today = now.toLocalDate()
+            val nowMin = now.hour * 60 + now.minute
+
+            // Next AM/PM boundary (12:00 today or 00:00 tomorrow)
+            val nextBoundary = if (now.hour < 12) {
+                today.atTime(12, 0)
+            } else {
+                today.plusDays(1).atTime(0, 0)
+            }
+
+            // Nearest outage state change today
+            var nextEventTime = nextBoundary
+            if (schedule != null) {
+                val info = computeNextChange(schedule.today.intervals, schedule.tomorrow?.intervals, now.toLocalTime())
+                if (info.nextChangeTime != null && !info.isTomorrow) {
+                    val eventMin = parseMinutes(info.nextChangeTime)
+                    if (eventMin > nowMin && eventMin < 1440) {
+                        val candidate = today.atTime(eventMin / 60, eventMin % 60)
+                        if (candidate.isBefore(nextEventTime)) {
+                            nextEventTime = candidate
+                        }
+                    }
+                }
+            }
+
+            val triggerAtMillis = nextEventTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pi = tickPendingIntent(context)
-            val now = System.currentTimeMillis()
-            val nextMinute = ((now / 60_000L) + 1L) * 60_000L
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC,
-                nextMinute,
-                pi
+                triggerAtMillis,
+                transitionPendingIntent(context)
             )
         }
 
-        fun cancelTick(context: Context) {
-            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            alarmManager.cancel(tickPendingIntent(context))
+        fun scheduleTick(context: Context) {
+            scheduleNextTransition(context, null)
         }
 
-        private fun tickPendingIntent(context: Context): PendingIntent {
-            val intent = Intent(context, SvitloWidgetReceiver::class.java).apply { action = ACTION_TICK }
+        fun cancelTransition(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarmManager.cancel(transitionPendingIntent(context))
+        }
+
+        private fun transitionPendingIntent(context: Context): PendingIntent {
+            val intent = Intent(context, SvitloWidgetReceiver::class.java).apply { action = ACTION_TRANSITION }
             return PendingIntent.getBroadcast(
                 context,
                 2001,
