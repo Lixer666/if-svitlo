@@ -19,6 +19,7 @@ import ua.ifsvitlo.app.data.ScheduleRepository
 import ua.ifsvitlo.app.data.WidgetDisplayMode
 import ua.ifsvitlo.app.ui.MainScreen
 import ua.ifsvitlo.app.widget.SvitloWidget
+import ua.ifsvitlo.app.widget.SvitloWidgetReceiver
 import ua.ifsvitlo.app.worker.ScheduleSyncWorker
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         ScheduleSyncWorker.enqueue(applicationContext)
+        SvitloWidgetReceiver.scheduleTick(applicationContext)
         val repo = ScheduleRepository(applicationContext)
 
         setContent {

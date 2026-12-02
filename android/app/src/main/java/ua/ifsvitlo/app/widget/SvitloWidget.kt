@@ -289,6 +289,15 @@ private fun renderClock12hBitmap(intervals: List<TimeInterval>, now: LocalTime):
 class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = SvitloWidget()
 
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: android.appwidget.AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        scheduleTick(context)
+    }
+
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         scheduleTick(context)
@@ -302,6 +311,7 @@ class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_TICK) {
+            scheduleTick(context)
             val pendingResult = goAsync()
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                 try {
@@ -319,10 +329,11 @@ class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
         fun scheduleTick(context: Context) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val pi = tickPendingIntent(context)
-            alarmManager.setInexactRepeating(
+            val now = System.currentTimeMillis()
+            val nextMinute = ((now / 60_000L) + 1L) * 60_000L
+            alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC,
-                System.currentTimeMillis() + 60_000L,
-                60_000L,
+                nextMinute,
                 pi
             )
         }
