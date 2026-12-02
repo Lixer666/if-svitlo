@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ІФ Світло" />
+  <meta name="theme-color" content="#0F1115" />
+  <link rel="manifest" href="manifest.json" />
+  <title>ІФ Світло</title>
+  <style>
+    :root {
+      --bg: #0F1115;
+      --card: #171A21;
+      --sec: #1E232D;
+      --border: #2C3340;
+      --accent: #38BDF8;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --on: rgba(34, 197, 94, 0.82);
+      --on-solid: #22C55E;
+      --off: #EF4444;
+      --maybe: #F59E0B;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: env(safe-area-inset-top, 12px) 16px 24px;
+      max-width: 520px;
+      margin-inline: auto;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .title { font-size: 21px; font-weight: 800; white-space: nowrap; }
+    .controls { display: flex; gap: 6px; align-items: center; }
+    select, button {
+      background: var(--sec);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .banner {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .banner-top { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .banner-sub { color: var(--muted); font-size: 12px; margin-top: 5px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 8px;
+    }
+    .tab {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .tab.active { background: var(--sec); color: var(--text); }
+    .tab:disabled { opacity: 0.4; cursor: default; }
+    .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+    .chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 7px;
+      border-radius: 10px;
+      font-size: 12px;
+    }
+    .chip.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .ampm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .clock-wrap { display: flex; justify-content: center; }
+    .bar-track {
+      display: flex;
+      height: 26px;
+      border-radius: 13px;
+      overflow: hidden;
+      position: relative;
+    }
+    .bar-step { flex: 1; height: 100%; }
+    .bar-now {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #fff;
+    }
+    .bar-labels {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 6px;
+    }
+    .grid24 {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+    .cell {
+      height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .cell.now { outline: 2px solid #fff; outline-offset: -2px; }
+    .legend {
+      display: flex;
+      justify-content: space-evenly;
+      margin: 10px 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .iv-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    .iv-time { font-weight: 600; }
+    .iv-status { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">ІФ Світло</div>
+    <div class="controls">
+      <select id="queueSelect"></select>
+      <button id="refreshBtn" title="Оновити">↻</button>
+    </div>
+  </div>
+
+  <div id="banner" class="banner">
+    <div class="banner-top"><span class="dot" id="statusDot"></span><span id="statusText">Завантаження...</span></div>
+    <div class="banner-sub" id="statusSub"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabToday">Сьогодні</button>
+    <button class="tab" id="tabTomorrow">Завтра</button>
+  </div>
+
+  <div class="chips">
+    <button class="chip active" data-mode="clock">Годинник</button>
+    <button class="chip" data-mode="bar">Шкала</button>
+    <button class="chip" data-mode="grid">Сітка</button>
+  </div>
+
+  <div class="ampm" id="ampmRow">
+    <button class="chip" id="btnAm">AM (00–12)</button>
+    <button class="chip" id="btnPm">PM (12–24)</button>
+  </div>
+
+  <div id="vizContainer"></div>
+  <div class="legend">
+    <span><i class="dot" style="background:var(--on-solid)"></i>Є</span>
+    <span><i class="dot" style="background:var(--off)"></i>Немає</span>
+    <span><i class="dot" style="background:var(--maybe)"></i>Можливо</span>
+  </div>
+  <div id="intervalsList"></div>
+
+  <script>
+    const QUEUES = ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"];
+    const API_BASE = "https://be-svitlo.oe.if.ua/schedule-by-queue?queue=";
+    const STATUS_LABEL = { on: "Світло є", off: "Відключення", maybe: "Можливе відключення" };
+    const STATUS_COLOR = { on: "rgba(34,197,94,0.82)", off: "#EF4444", maybe: "#F59E0B" };
+    const STATUS_SOLID = { on: "#22C55E", off: "#EF4444", maybe: "#F59E0B" };
+
+    let selectedQueue = localStorage.getItem("if_svitlo_queue") || "1.1";
+    let selectedTab = "today";
+    let viewMode = "clock";
+    let isPm = new Date().getHours() >= 12;
+    let scheduleData = null;
+
+    const queueSelect = document.getElementById("queueSelect");
+    QUEUES.forEach(q => {
+      const opt = document.createElement("option");
+      opt.value = q;
+      opt.textContent = "Черга " + q;
+      if (q === selectedQueue) opt.selected = true;
+      queueSelect.appendChild(opt);
+    });
+
+    function parseMin(hhmm) {
+      if (hhmm === "24:00") return 1440;
+      const [h, m] = hhmm.split(":").map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    function fmtDate(d) {
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      return `${dd}.${mm}.${d.getFullYear()}`;
+    }
+
+    function buildTimeline(rawSlots) {
+      if (!rawSlots || !rawSlots.length) return [{ start: "00:00", end: "24:00", status: "on" }];
+      const sorted = [...rawSlots].sort((a, b) => a.from.localeCompare(b.from));
+      const res = [];
+      let cursor = "00:00";
+      for (const s of sorted) {
+        const st = s.status === 1 ? "off" : s.status === 2 ? "maybe" : "on";
+        if (s.from > cursor) res.push({ start: cursor, end: s.from, status: "on" });
+        res.push({ start: s.from, end: s.to, status: st });
+        if (s.to > cursor) cursor = s.to;
+      }
+      if (cursor < "24:00") res.push({ start: cursor, end: "24:00", status: "on" });
+      return res;
+    }
+
+    async function loadSchedule() {
+      document.getElementById("refreshBtn").textContent = "...";
+      try {
+        const resp = await fetch(API_BASE + encodeURIComponent(selectedQueue));
+        const arr = await resp.json();
+        const todayStr = fmtDate(new Date());
+        const tom = new Date(); tom.setDate(tom.getDate() + 1);
+        const tomStr = fmtDate(tom);
+        let approved = "";
+        const map = {};
+        for (const day of arr) {
+          if (day.scheduleApprovedSince) approved = day.scheduleApprovedSince;
+          const slots = (day.queues && day.queues[selectedQueue]) || [];
+          map[day.eventDate] = buildTimeline(slots);
+        }
+        scheduleData = {
+          approved,
+          today: { date: todayStr, intervals: map[todayStr] || [{ start: "00:00", end: "24:00", status: "on" }] },
+          tomorrow: map[tomStr] ? { date: tomStr, intervals: map[tomStr] } : null
+        };
+        localStorage.setItem("if_svitlo_cache_" + selectedQueue, JSON.stringify(scheduleData));
+      } catch (e) {
+        const cached = localStorage.getItem("if_svitlo_cache_" + selectedQueue);
+        if (cached) scheduleData = JSON.parse(cached);
+      }
+      document.getElementById("refreshBtn").textContent = "↻";
+      render();
+    }
+
+    function computeNextChange(todayIvs, tomIvs, now) {
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      let idx = todayIvs.findIndex(iv => nowMin >= parseMin(iv.start) && nowMin < parseMin(iv.end));
+      if (idx === -1) idx = 0;
+      const cur = todayIvs[idx]?.status || "on";
+      for (let i = idx + 1; i < todayIvs.length; i++) {
+        if (todayIvs[i].status !== cur) {
+          const sec = (parseMin(todayIvs[i].start) - nowMin) * 60 - now.getSeconds();
+          return { cur, next: todayIvs[i].status, time: todayIvs[i].start, sec: Math.max(0, sec), tom: false };
+        }
+      }
+      if (tomIvs) {
+        for (const iv of tomIvs) {
+          if (iv.status !== cur) {
+            const sec = ((1440 - nowMin) + parseMin(iv.start)) * 60 - now.getSeconds();
+            return { cur, next: iv.status, time: iv.start, sec: Math.max(0, sec), tom: true };
+          }
+        }
+      }
+      return { cur, next: null, time: null, sec: 0, tom: false };
+    }
+
+    function render() {
+      if (!scheduleData) return;
+      const now = new Date();
+      const info = computeNextChange(scheduleData.today.intervals, scheduleData.tomorrow?.intervals, now);
+      document.getElementById("statusDot").style.background = STATUS_SOLID[info.cur];
+      let timerStr = "До кінця доби змін немає";
+      if (info.time) {
+        const act = info.next === "on" ? "Увімкнуть" : "Вимкнуть";
+        const h = Math.floor(info.sec / 3600);
+        const m = Math.floor((info.sec % 3600) / 60);
+        const dur = h > 0 ? `${h} год ${m} хв` : `${m} хв`;
+        const tgt = info.tom ? `завтра о ${info.time}` : `о ${info.time}`;
+        timerStr = `${act} через ${dur} (${tgt})`;
+      }
+      document.getElementById("statusText").textContent = `${STATUS_LABEL[info.cur]} · ${timerStr}`;
+
+      const activeDay = selectedTab === "today" ? scheduleData.today : (scheduleData.tomorrow || scheduleData.today);
+      const otherStart = isPm ? 0 : 720, otherEnd = isPm ? 720 : 1440;
+      const hasOther = activeDay.intervals.some(iv => iv.status !== "on" && parseMin(iv.end) > otherStart && parseMin(iv.start) < otherEnd);
+      const otherLbl = isPm ? "AM (00–12)" : "PM (12–24)";
+      document.getElementById("statusSub").textContent =
+        `${hasOther ? `У ${otherLbl} є планові відключення` : `У ${otherLbl} відключень не заплановано`} • Затверджено: ${scheduleData.approved || "—"}`;
+
+      document.getElementById("tabToday").textContent = `Сьогодні (${scheduleData.today.date})`;
+      document.getElementById("tabToday").classList.toggle("active", selectedTab === "today");
+      document.getElementById("tabTomorrow").disabled = !scheduleData.tomorrow;
+      document.getElementById("tabTomorrow").classList.toggle("active", selectedTab === "tomorrow");
+
+      document.getElementById("ampmRow").style.display = viewMode === "grid" ? "none" : "grid";
+      document.getElementById("btnAm").classList.toggle("active", !isPm);
+      document.getElementById("btnPm").classList.toggle("active", isPm);
+
+      const viz = document.getElementById("vizContainer");
+      const showNow = selectedTab === "today";
+      if (viewMode === "clock") {
+        viz.innerHTML = `<div class="card clock-wrap"><canvas id="clockCanvas" width="270" height="270"></canvas></div>`;
+        drawClock(document.getElementById("clockCanvas"), activeDay.intervals, showNow ? now : null);
+      } else if (viewMode === "bar") {
+        const halfStart = isPm ? 720 : 0;
+        let steps = "";
+        for (let s = 0; s < 24; s++) {
+          const mid = halfStart + s * 30 + 15;
+          const st = (activeDay.intervals.find(iv => mid >= parseMin(iv.start) && mid < parseMin(iv.end)) || { status: "on" }).status;
+          steps += `<div class="bar-step" style="background:${STATUS_COLOR[st]}"></div>`;
+        }
+        let nowMarker = "";
+        if (showNow && (now.getHours() >= 12) === isPm) {
+          const pct = (((now.getHours() * 60 + now.getMinutes()) - halfStart) / 720) * 100;
+          nowMarker = `<div class="bar-now" style="left:calc(${pct}% - 1.5px)"></div>`;
+        }
+        const lbls = isPm ? ["12","15","18","21","24"] : ["00","03","06","09","12"];
+        viz.innerHTML = `<div class="card"><div class="bar-track">${steps}${nowMarker}</div><div class="bar-labels">${lbls.map(l => `<span>${l}</span>`).join("")}</div></div>`;
+      } else {
+        let cells = "";
+        for (let h = 0; h < 24; h++) {
+          const mid = h * 60 + 30;
+          const st = (activeDay.intervals.find(iv => mid >= parseMin(iv.start) && mid < parseMin(iv.end)) || { status: "on" }).status;
+          const isCur = showNow && now.getHours() === h ? " now" : "";
+          cells += `<div class="cell${isCur}" style="background:${STATUS_COLOR[st]}">${String(h).padStart(2,"0")}:00</div>`;
+        }
+        viz.innerHTML = `<div class="card"><div class="grid24">${cells}</div></div>`;
+      }
+
+      document.getElementById("intervalsList").innerHTML = activeDay.intervals.map(iv =>
+        `<div class="iv-row"><span class="iv-time">${iv.start} – ${iv.end}</span><span class="iv-status" style="color:${STATUS_SOLID[iv.status]}">${STATUS_LABEL[iv.status]}</span></div>`
+      ).join("");
+    }
+
+    function drawClock(canvas, intervals, now) {
+      const dpr = window.devicePixelRatio || 1;
+      const size = 270;
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      canvas.style.width = size + "px";
+      canvas.style.height = size + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+
+      const cx = size / 2, cy = size / 2, stroke = 22, pad = 8;
+      const radius = (size - pad * 2 - stroke) / 2;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - stroke / 2, 0, Math.PI * 2);
+      ctx.fillStyle = "#1E232D";
+      ctx.fill();
+
+      const halfStart = isPm ? 720 : 0, halfEnd = isPm ? 1440 : 720;
+      for (const iv of intervals) {
+        const s = Math.max(parseMin(iv.start), halfStart);
+        const e = Math.min(parseMin(iv.end), halfEnd);
+        if (e > s) {
+          const a1 = -Math.PI / 2 + ((s - halfStart) / 720) * Math.PI * 2;
+          const a2 = -Math.PI / 2 + ((e - halfStart) / 720) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, a1, a2);
+          ctx.strokeStyle = STATUS_COLOR[iv.status];
+          ctx.lineWidth = stroke;
+          ctx.stroke();
+        }
+      }
+
+      for (let m = 0; m < 60; m++) {
+        const isH = m % 5 === 0;
+        const rad = -Math.PI / 2 + (m / 60) * Math.PI * 2;
+        const r1 = radius - stroke / 2 - 4;
+        const r2 = r1 - (isH ? 9 : 4);
+        ctx.beginPath();
+        ctx.moveTo(cx + r1 * Math.cos(rad), cy + r1 * Math.sin(rad));
+        ctx.lineTo(cx + r2 * Math.cos(rad), cy + r2 * Math.sin(rad));
+        ctx.strokeStyle = isH ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.3)";
+        ctx.lineWidth = isH ? 2 : 1;
+        ctx.stroke();
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let h = 0; h < 12; h++) {
+        const isMajor = h % 3 === 0;
+        const rad = -Math.PI / 2 + (h / 12) * Math.PI * 2;
+        const lr = radius - stroke / 2 - 25;
+        ctx.font = isMajor ? "bold 16px sans-serif" : "13px sans-serif";
+        ctx.fillStyle = isMajor ? "#FFFFFF" : "#CBD5E1";
+        ctx.fillText(h === 0 ? "12" : String(h), cx + lr * Math.cos(rad), cy + lr * Math.sin(rad));
+      }
+
+      if (now && (now.getHours() >= 12) === isPm) {
+        const h12 = (now.getHours() % 12) + now.getMinutes() / 60;
+        const hRad = -Math.PI / 2 + (h12 / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + radius * 0.45 * Math.cos(hRad), cy + radius * 0.45 * Math.sin(hRad));
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        const mRad = -Math.PI / 2 + (now.getMinutes() / 60) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + radius * 0.68 * Math.cos(mRad), cy + radius * 0.68 * Math.sin(mRad));
+        ctx.strokeStyle = "#38BDF8";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#38BDF8";
+        ctx.fill();
+      }
+    }
+
+    queueSelect.onchange = () => {
+      selectedQueue = queueSelect.value;
+      localStorage.setItem("if_svitlo_queue", selectedQueue);
+      loadSchedule();
+    };
+    document.getElementById("refreshBtn").onclick = loadSchedule;
+    document.getElementById("tabToday").onclick = () => { selectedTab = "today"; render(); };
+    document.getElementById("tabTomorrow").onclick = () => { selectedTab = "tomorrow"; render(); };
+    document.getElementById("btnAm").onclick = () => { isPm = false; render(); };
+    document.getElementById("btnPm").onclick = () => { isPm = true; render(); };
+    document.querySelectorAll(".chips .chip").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".chips .chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        viewMode = btn.dataset.mode;
+        render();
+      };
+    });
+
+    loadSchedule();
+    setInterval(render, 15000);
+  </script>
+</body>
+</html>
