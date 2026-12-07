@@ -65,13 +65,30 @@ class ScheduleRepository(private val context: Context) {
         return try {
             val obj = JSONObject(raw)
             if (obj.optString("queue") != queue) return null
+            val fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+            val todayStr = LocalDate.now().format(fmt)
+            val tomorrowStr = LocalDate.now().plusDays(1).format(fmt)
+
+            val cachedToday = parseDayObject(obj.getJSONObject("today"))
+            val cachedTomorrow = obj.optJSONObject("tomorrow")?.let { parseDayObject(it) }
+
+            val (resolvedToday, resolvedTomorrow) = when {
+                cachedToday.date == todayStr -> {
+                    cachedToday to cachedTomorrow?.takeIf { it.date == tomorrowStr }
+                }
+                cachedTomorrow?.date == todayStr -> {
+                    cachedTomorrow to null
+                }
+                else -> return null
+            }
+
             QueueSchedule(
                 queue = queue,
                 approvedSince = obj.optString("approvedSince", ""),
                 source = "Кеш",
                 emergency = obj.optBoolean("emergency", false),
-                today = parseDayObject(obj.getJSONObject("today")),
-                tomorrow = obj.optJSONObject("tomorrow")?.let { parseDayObject(it) }
+                today = resolvedToday,
+                tomorrow = resolvedTomorrow
             )
         } catch (_: Exception) {
             null
