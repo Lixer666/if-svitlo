@@ -110,6 +110,12 @@ class MainActivity : ComponentActivity() {
                     onSelectQueue = { newQueue ->
                         repo.setSelectedQueue(newQueue)
                         selectedQueue = newQueue
+                        val cachedForNew = repo.loadCache(newQueue)
+                        schedule = cachedForNew
+                        scope.launch {
+                            SvitloWidgetReceiver.scheduleNextTransition(applicationContext, cachedForNew)
+                            SvitloWidget().updateAll(applicationContext)
+                        }
                     },
                     onSelectWidgetMode = { newMode ->
                         repo.setWidgetMode(newMode)

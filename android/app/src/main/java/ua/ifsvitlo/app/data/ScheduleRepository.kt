@@ -61,7 +61,7 @@ class ScheduleRepository(private val context: Context) {
     }
 
     fun loadCache(queue: String): QueueSchedule? {
-        val raw = prefs.getString(KEY_CACHED_JSON, null) ?: return null
+        val raw = prefs.getString("${KEY_CACHED_JSON}_$queue", null) ?: return null
         return try {
             val obj = JSONObject(raw)
             if (obj.optString("queue") != queue) return null
@@ -103,7 +103,7 @@ class ScheduleRepository(private val context: Context) {
             put("today", dayToJson(schedule.today))
             schedule.tomorrow?.let { put("tomorrow", dayToJson(it)) }
         }
-        prefs.edit().putString(KEY_CACHED_JSON, obj.toString()).apply()
+        prefs.edit().putString("${KEY_CACHED_JSON}_${schedule.queue}", obj.toString()).apply()
     }
 
     private fun dayToJson(day: DaySchedule): JSONObject {
