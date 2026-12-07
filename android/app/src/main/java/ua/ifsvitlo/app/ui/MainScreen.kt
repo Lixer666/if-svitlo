@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ private fun statusSolidColor(status: LightStatus): Color = when (status) {
     LightStatus.MAYBE -> ColorMaybe
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     selectedQueue: String,
@@ -156,41 +158,47 @@ fun MainScreen(
     }
 
     Scaffold(containerColor = BgDark) { padding ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = onRefresh,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            // Single-line header + compact controls
+            // Single-line header + compact controls that never clip
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "ІФ Світло",
-                    fontSize = 21.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
                 )
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box {
                         OutlinedButton(
                             onClick = { queueMenuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, BorderDark),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark)
                         ) {
-                            Text("Черга $selectedQueue", fontSize = 12.sp, color = Color.White, maxLines = 1)
+                            Text(selectedQueue, fontSize = 12.sp, color = Color.White, maxLines = 1)
                         }
                         DropdownMenu(
                             expanded = queueMenuExpanded,
@@ -211,12 +219,12 @@ fun MainScreen(
                     Box {
                         OutlinedButton(
                             onClick = { widgetMenuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, BorderDark),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark)
                         ) {
-                            Text("Віджет: ${widgetMode.label}", fontSize = 12.sp, color = AccentSky, maxLines = 1)
+                            Text("⚙ ${widgetMode.label}", fontSize = 12.sp, color = AccentSky, maxLines = 1)
                         }
                         DropdownMenu(
                             expanded = widgetMenuExpanded,
@@ -397,6 +405,7 @@ fun MainScreen(
                     CircularProgressIndicator(color = AccentSky)
                 }
             }
+        }
         }
     }
 }

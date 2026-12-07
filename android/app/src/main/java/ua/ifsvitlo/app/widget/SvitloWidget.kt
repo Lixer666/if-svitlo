@@ -129,12 +129,13 @@ private fun WidgetContent(
             } else {
                 val actionWord = if (info.nextStatus == LightStatus.ON) "Увімкнуть" else "Вимкнуть"
                 val target = if (info.isTomorrow) "завтра о ${info.nextChangeTime}" else "о ${info.nextChangeTime}"
+                val unit = if (info.secondsRemaining < 3600L) "хв" else "год"
                 val chronoViews = RemoteViews(packageName, R.layout.widget_chronometer).apply {
                     setChronometerCountDown(R.id.widget_timer, true)
                     setChronometer(
                         R.id.widget_timer,
                         SystemClock.elapsedRealtime() + info.secondsRemaining * 1000L,
-                        "$actionWord через %s ($target)",
+                        "$actionWord $target • ще %s $unit",
                         true
                     )
                 }
@@ -152,7 +153,7 @@ private fun WidgetContent(
 
         if (schedule != null && mode == WidgetDisplayMode.CLOCK_24H) {
             Spacer(modifier = GlanceModifier.width(8.dp))
-            val bmp = renderClock12hDialBitmap(schedule.today.intervals, now.hour >= 12)
+            val bmp = renderClock12hDialBitmap(schedule.today.intervals, schedule.tomorrow?.intervals, now)
             val clockViews = RemoteViews(packageName, R.layout.widget_clock_layer).apply {
                 setImageViewBitmap(R.id.clock_dial_bg, bmp)
             }
@@ -231,7 +232,11 @@ private fun WidgetGrid24h(intervals: List<TimeInterval>) {
     }
 }
 
-private fun renderClock12hDialBitmap(intervals: List<TimeInterval>, isPm: Boolean): Bitmap {
+private fun renderClock12hDialBitmap(
+    todayIntervals: List<TimeInterval>,
+    tomorrowIntervals: List<TimeInterval>?,
+    now: LocalTime
+): Bitmap {
     val size = 300
     val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
@@ -249,27 +254,36 @@ private fun renderClock12hDialBitmap(intervals: List<TimeInterval>, isPm: Boolea
     }
     canvas.drawCircle(cx, cy, radius - stroke / 2f, bgPaint)
 
-    val halfStart = if (isPm) 720 else 0
-    val halfEnd = if (isPm) 1440 else 720
-
     val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = stroke
     }
 
-    intervals.forEach { iv ->
-        val s = maxOf(parseMinutes(iv.start), halfStart)
-        val e = minOf(parseMinutes(iv.end), halfEnd)
-        if (e > s) {
-            val startAngle = -90f + ((s - halfStart) / 720f) * 360f
-            val sweep = ((e - s) / 720f) * 360f
-            arcPaint.color = when (iv.status) {
+    // Sliding 12-hour window [now, now + 12h) in 5-minute steps (144 segments)
+    val nowMin = now.hour * 60 + now.minute
+    val startStepMin = (nowMin / 5) * 5
+    for (i in 0 until 144) {
+        val absMin = startStepMin + i * 5
+        val isTomorrow = absMin >= 1440
+        val dayMin = absMin % 1440
+        val intervals = if (isTomorrow) tomorrowIntervals else todayIntervals
+
+        arcPaint.color = if (intervals == null) {
+            android.graphics.Color.rgb(71, 85, 105) // neutral gray if tomorrow unavailable
+        } else {
+            val st = intervals.firstOrNull {
+                (dayMin + 2) in parseMinutes(it.start) until parseMinutes(it.end)
+            }?.status ?: LightStatus.ON
+            when (st) {
                 LightStatus.ON -> android.graphics.Color.argb(210, 34, 197, 94)
                 LightStatus.OFF -> android.graphics.Color.rgb(239, 68, 68)
                 LightStatus.MAYBE -> android.graphics.Color.rgb(245, 158, 11)
             }
-            canvas.drawArc(rect, startAngle, sweep, false, arcPaint)
         }
+        val clockMin = absMin % 720
+        val startAngle = -90f + (clockMin / 720f) * 360f
+        val sweep = (5f / 720f) * 360f + 0.4f
+        canvas.drawArc(rect, startAngle, sweep, false, arcPaint)
     }
 
     // 12 hour ticks
@@ -349,7 +363,7 @@ class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
                 today.plusDays(1).atTime(0, 0)
             }
 
-            // Nearest outage state change today
+            // Nearest outage state change today (+ 1h before it to switch Chronometer unit)
             var nextEventTime = nextBoundary
             if (schedule != null) {
                 val info = computeNextChange(schedule.today.intervals, schedule.tomorrow?.intervals, now.toLocalTime())
@@ -359,6 +373,10 @@ class SvitloWidgetReceiver : GlanceAppWidgetReceiver() {
                         val candidate = today.atTime(eventMin / 60, eventMin % 60)
                         if (candidate.isBefore(nextEventTime)) {
                             nextEventTime = candidate
+                        }
+                        val oneHourBefore = candidate.minusHours(1)
+                        if (oneHourBefore.isAfter(now) && oneHourBefore.isBefore(nextEventTime)) {
+                            nextEventTime = oneHourBefore
                         }
                     }
                 }
