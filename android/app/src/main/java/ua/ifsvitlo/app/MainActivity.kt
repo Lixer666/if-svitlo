@@ -24,6 +24,7 @@ import ua.ifsvitlo.app.ui.MainScreen
 import ua.ifsvitlo.app.widget.SvitloWidget
 import ua.ifsvitlo.app.widget.SvitloWidgetReceiver
 import ua.ifsvitlo.app.worker.ScheduleSyncWorker
+import ua.ifsvitlo.app.worker.SyncAlarmReceiver
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         ScheduleSyncWorker.enqueue(applicationContext)
+        SyncAlarmReceiver.schedule(applicationContext)
         SvitloWidgetReceiver.scheduleTick(applicationContext)
         val repo = ScheduleRepository(applicationContext)
 
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 var schedule by remember { mutableStateOf<QueueSchedule?>(repo.loadCache(selectedQueue)) }
                 var isLoading by remember { mutableStateOf(false) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
+                var lastSyncTime by remember { mutableStateOf(repo.getLastSyncTime()) }
                 var lastFetchMillis by remember { mutableLongStateOf(0L) }
 
                 fun refresh(queue: String) {
@@ -68,6 +71,7 @@ class MainActivity : ComponentActivity() {
                         val result = repo.fetchSchedule(queue)
                         result.onSuccess {
                             schedule = it
+                            lastSyncTime = repo.getLastSyncTime()
                             lastFetchMillis = System.currentTimeMillis()
                             SvitloWidget().updateAll(applicationContext)
                         }.onFailure {
@@ -105,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     selectedQueue = selectedQueue,
                     widgetMode = widgetMode,
                     schedule = schedule,
+                    lastSyncTime = lastSyncTime,
                     isLoading = isLoading,
                     errorMessage = errorMessage,
                     onSelectQueue = { newQueue ->

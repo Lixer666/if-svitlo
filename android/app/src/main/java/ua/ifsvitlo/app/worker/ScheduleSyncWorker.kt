@@ -28,62 +28,70 @@ class ScheduleSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val repo = ScheduleRepository(applicationContext)
-        val queue = repo.getSelectedQueue()
-        val oldSchedule = repo.loadCache(queue)
-
-        val fetchResult = repo.fetchSchedule(queue)
-        val newSchedule = fetchResult.getOrNull() ?: return Result.retry()
-
-        SvitloWidget().updateAll(applicationContext)
-
-        if (repo.hasScheduleChanged(oldSchedule, newSchedule)) {
-            val offSlots = newSchedule.today.intervals
-                .filter { it.status != LightStatus.ON }
-                .joinToString(", ") { "${it.start}-${it.end}" }
-                .ifEmpty { "без відключень" }
-
-            showNotification(
-                queue = queue,
-                body = "Графік на ${newSchedule.today.date} оновлено: $offSlots"
-            )
-        }
-
-        return Result.success()
-    }
-
-    private fun showNotification(queue: String, body: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                applicationContext,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-
-        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Оновлення графіка",
-            NotificationManager.IMPORTANCE_DEFAULT
-        )
-        manager.createNotificationChannel(channel)
-
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Оновлення графіка: черга $queue")
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setAutoCancel(true)
-            .build()
-
-        NotificationManagerCompat.from(applicationContext).notify(1001, notification)
+        val ok = performSync(applicationContext)
+        return if (ok) Result.success() else Result.retry()
     }
 
     companion object {
-        private const val CHANNEL_ID = "svitlo_updates"
+        private const val CHANNEL_ID = "svitlo_updates_high"
         private const val WORK_NAME = "svitlo_periodic_sync"
+
+        suspend fun performSync(context: Context): Boolean {
+            val repo = ScheduleRepository(context)
+            if (repo.shouldSkipBackgroundSync()) {
+                SvitloWidget().updateAll(context)
+                return true
+            }
+            val queue = repo.getSelectedQueue()
+            val oldSchedule = repo.loadCache(queue)
+
+            val newSchedule = repo.fetchSchedule(queue).getOrNull() ?: return false
+            SvitloWidget().updateAll(context)
+
+            if (repo.hasScheduleChanged(oldSchedule, newSchedule)) {
+                val offSlots = newSchedule.today.intervals
+                    .filter { it.status != LightStatus.ON }
+                    .joinToString(", ") { "${it.start}-${it.end}" }
+                    .ifEmpty { "без відключень" }
+
+                showNotification(
+                    context = context,
+                    queue = queue,
+                    body = "Графік на ${newSchedule.today.date} оновлено: $offSlots"
+                )
+            }
+            return true
+        }
+
+        private fun showNotification(context: Context, queue: String, body: String) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Оновлення графіка",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            manager.createNotificationChannel(channel)
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Оновлення графіка: черга $queue")
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+
+            NotificationManagerCompat.from(context).notify(1001, notification)
+        }
 
         fun enqueue(context: Context) {
             val constraints = Constraints.Builder()

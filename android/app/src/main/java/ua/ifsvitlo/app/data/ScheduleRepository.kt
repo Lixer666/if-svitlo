@@ -21,6 +21,8 @@ class ScheduleRepository(private val context: Context) {
         private const val KEY_QUEUE = "selected_queue"
         private const val KEY_WIDGET_MODE = "widget_display_mode"
         private const val KEY_CACHED_JSON = "cached_schedule_json"
+        private const val KEY_LAST_SYNC_MILLIS = "last_sync_millis"
+        private const val KEY_LAST_SYNC_TIME = "last_sync_time"
         private const val DIRECT_API_BASE = "https://be-svitlo.oe.if.ua/schedule-by-queue?queue="
     }
 
@@ -42,11 +44,23 @@ class ScheduleRepository(private val context: Context) {
         prefs.edit().putString(KEY_WIDGET_MODE, mode.name).apply()
     }
 
+    fun getLastSyncTime(): String = prefs.getString(KEY_LAST_SYNC_TIME, "") ?: ""
+
+    fun shouldSkipBackgroundSync(): Boolean {
+        val last = prefs.getLong(KEY_LAST_SYNC_MILLIS, 0L)
+        return System.currentTimeMillis() - last < 5 * 60_000L
+    }
+
     suspend fun fetchSchedule(queue: String): Result<QueueSchedule> = withContext(Dispatchers.IO) {
         try {
             val raw = httpGet("$DIRECT_API_BASE$queue")
             val parsed = parseDirectApi(queue, raw)
             saveCache(parsed)
+            val nowTime = java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+            prefs.edit()
+                .putLong(KEY_LAST_SYNC_MILLIS, System.currentTimeMillis())
+                .putString(KEY_LAST_SYNC_TIME, nowTime)
+                .apply()
             Result.success(parsed)
         } catch (directErr: Exception) {
             loadCache(queue)?.let { Result.success(it) }

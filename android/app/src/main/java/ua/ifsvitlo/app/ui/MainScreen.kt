@@ -1,9 +1,14 @@
 package ua.ifsvitlo.app.ui
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -66,6 +71,7 @@ fun MainScreen(
     selectedQueue: String,
     widgetMode: WidgetDisplayMode,
     schedule: QueueSchedule?,
+    lastSyncTime: String,
     isLoading: Boolean,
     errorMessage: String?,
     onSelectQueue: (String) -> Unit,
@@ -257,6 +263,8 @@ fun MainScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            BackgroundHelperBanner(context = context)
+
             if (errorMessage != null && schedule == null) {
                 Text(
                     text = "Помилка завантаження: $errorMessage",
@@ -272,7 +280,7 @@ fun MainScreen(
                     tomorrowIntervals = schedule.tomorrow?.intervals,
                     now = now
                 )
-                StatusBannerCard(nextInfo, schedule, activeDay.intervals, isPm)
+                StatusBannerCard(nextInfo, schedule, lastSyncTime, activeDay.intervals, isPm)
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -428,9 +436,86 @@ private fun AmPmButton(label: String, selected: Boolean, modifier: Modifier, onC
 }
 
 @Composable
+private fun BackgroundHelperBanner(context: Context) {
+    val pm = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    var ignoringBattery by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
+    val manufacturer = Build.MANUFACTURER.lowercase()
+    val isXiaomi = manufacturer.contains("xiaomi") || manufacturer.contains("redmi") || manufacturer.contains("poco")
+    var dismissed by remember { mutableStateOf(false) }
+
+    if (dismissed || (ignoringBattery && !isXiaomi)) return
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SecondaryDark)
+            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!ignoringBattery) {
+            OutlinedButton(
+                onClick = {
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }
+                    ignoringBattery = pm.isIgnoringBatteryOptimizations(context.packageName)
+                },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, AccentSky),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentSky)
+            ) {
+                Text("Увімкнути фон", fontSize = 12.sp, maxLines = 1)
+            }
+        }
+        if (isXiaomi) {
+            OutlinedButton(
+                onClick = {
+                    val miuiIntent = Intent().apply {
+                        component = ComponentName(
+                            "com.miui.securitycenter",
+                            "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                        )
+                    }
+                    try {
+                        context.startActivity(miuiIntent)
+                    } catch (_: Exception) {
+                        val fallback = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(fallback)
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, BorderDark),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+            ) {
+                Text("Автозапуск Xiaomi", fontSize = 12.sp, maxLines = 1)
+            }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        TextButton(
+            onClick = { dismissed = true },
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+        ) {
+            Text("✕", color = Color(0xFF94A3B8), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun StatusBannerCard(
     info: NextChangeInfo,
     schedule: QueueSchedule,
+    lastSyncTime: String,
     intervals: List<TimeInterval>,
     isPm: Boolean
 ) {
@@ -480,8 +565,9 @@ private fun StatusBannerCard(
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
+        val syncPart = if (lastSyncTime.isNotEmpty()) " • Оновлено: $lastSyncTime" else ""
         Text(
-            text = "$hintText • Затверджено: ${schedule.approvedSince.ifEmpty { "—" }}",
+            text = "$hintText • Затверджено: ${schedule.approvedSince.ifEmpty { "—" }}$syncPart",
             color = Color(0xFF94A3B8),
             fontSize = 12.sp
         )
