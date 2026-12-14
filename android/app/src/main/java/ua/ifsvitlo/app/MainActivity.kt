@@ -44,15 +44,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val colorScheme = darkColorScheme(
-                primary = Color(0xFF38BDF8),
-                secondary = Color(0xFF94A3B8),
-                background = Color(0xFF0F1115),
-                surface = Color(0xFF171A21),
-                surfaceVariant = Color(0xFF1E232D),
-                outline = Color(0xFF2C3340),
-                onBackground = Color(0xFFF8FAFC),
-                onSurface = Color(0xFFF8FAFC),
-                onSurfaceVariant = Color(0xFF94A3B8)
+                primary = Color(0xFFF4F4F5),
+                secondary = Color(0xFF8E8E98),
+                background = Color(0xFF09090B),
+                surface = Color(0xFF141418),
+                surfaceVariant = Color(0xFF1C1C22),
+                outline = Color(0xFF23232A),
+                onBackground = Color(0xFFFAFAFA),
+                onSurface = Color(0xFFFAFAFA),
+                onSurfaceVariant = Color(0xFF8E8E98)
             )
             MaterialTheme(colorScheme = colorScheme) {
                 val scope = rememberCoroutineScope()

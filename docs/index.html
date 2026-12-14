@@ -6,222 +6,397 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ІФ Світло" />
-  <meta name="theme-color" content="#0F1115" />
+  <meta name="theme-color" content="#09090B" />
   <link rel="manifest" href="manifest.json" />
   <title>ІФ Світло</title>
   <style>
     :root {
-      --bg: #0F1115;
-      --card: #171A21;
-      --sec: #1E232D;
-      --border: #2C3340;
-      --accent: #38BDF8;
-      --text: #F8FAFC;
-      --muted: #94A3B8;
-      --on: rgba(34, 197, 94, 0.82);
-      --on-solid: #22C55E;
-      --off: #EF4444;
-      --maybe: #F59E0B;
+      --bg: #09090B;
+      --card: #141418;
+      --ctrl: #1C1C22;
+      --active-bg: #27272F;
+      --pill-light: #F4F4F5;
+      --text: #FAFAFA;
+      --sub: #8E8E98;
+      --muted: #52525B;
+      --divider: #23232A;
+      --on: #30D158;
+      --off: #FF453A;
+      --maybe: #FF9F0A;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: env(safe-area-inset-top, 12px) 16px 24px;
-      max-width: 520px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      padding: env(safe-area-inset-top, 14px) 18px 36px;
+      max-width: 480px;
       margin-inline: auto;
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
     }
-    .header {
+    .glow {
+      position: fixed;
+      top: -120px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 420px;
+      height: 360px;
+      pointer-events: none;
+      z-index: 0;
+      transition: background 0.4s ease;
+    }
+    .content { position: relative; z-index: 1; }
+
+    /* TopBar */
+    .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 24px;
     }
-    .title { font-size: 21px; font-weight: 800; white-space: nowrap; }
-    .controls { display: flex; gap: 6px; align-items: center; }
-    select, button {
-      background: var(--sec);
+    .app-title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+      white-space: nowrap;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .queue-pill {
+      appearance: none;
+      background: var(--ctrl);
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 7px 10px;
+      border: none;
+      border-radius: 999px;
+      padding: 8px 14px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
     }
-    .banner {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 14px;
-      margin-bottom: 10px;
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--ctrl);
+      color: var(--sub);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      cursor: pointer;
     }
-    .banner-top { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-    .banner-sub { color: var(--muted); font-size: 12px; margin-top: 5px; }
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 4px;
+
+    /* Hero Status Block */
+    .hero {
+      text-align: center;
+      padding: 6px 0 26px;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .hero-timer {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
       margin-bottom: 8px;
     }
-    .tab {
+    .hero-sub {
+      font-size: 15px;
+      color: #A1A1AA;
+      font-weight: 400;
+    }
+
+    /* Single Segmented Control: Today / Tomorrow */
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--card);
+      border-radius: 14px;
+      padding: 4px;
+      margin-bottom: 16px;
+    }
+    .seg-btn {
       background: transparent;
       border: none;
-      color: var(--muted);
-      padding: 8px;
-      border-radius: 8px;
-      font-size: 12px;
-    }
-    .tab.active { background: var(--sec); color: var(--text); }
-    .tab:disabled { opacity: 0.4; cursor: default; }
-    .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
-    .chip {
-      background: var(--card);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 7px;
+      color: var(--sub);
+      padding: 9px 12px;
       border-radius: 10px;
-      font-size: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
     }
-    .chip.active {
-      background: rgba(56, 189, 248, 0.16);
-      border-color: var(--accent);
-      color: var(--accent);
+    .seg-btn.active {
+      background: var(--active-bg);
+      color: var(--text);
     }
-    .ampm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-    .card {
+    .seg-btn:disabled { opacity: 0.35; cursor: default; }
+
+    /* Visualization Card */
+    .viz-card {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 14px;
-      margin-bottom: 10px;
+      border-radius: 24px;
+      padding: 16px 16px 20px;
+      margin-bottom: 22px;
     }
-    .clock-wrap { display: flex; justify-content: center; }
+    .viz-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .mode-tabs {
+      display: flex;
+      gap: 4px;
+    }
+    .mode-tab {
+      background: transparent;
+      border: none;
+      color: var(--sub);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .mode-tab.active {
+      background: var(--ctrl);
+      color: var(--text);
+    }
+    .ampm-toggle {
+      display: flex;
+      background: var(--ctrl);
+      border-radius: 999px;
+      padding: 2px;
+    }
+    .ampm-btn {
+      background: transparent;
+      border: none;
+      color: var(--sub);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .ampm-btn.active {
+      background: var(--pill-light);
+      color: var(--bg);
+    }
+    .clock-wrap {
+      display: flex;
+      justify-content: center;
+      padding: 4px 0;
+    }
     .bar-track {
       display: flex;
-      height: 26px;
-      border-radius: 13px;
+      height: 22px;
+      border-radius: 11px;
       overflow: hidden;
       position: relative;
+      margin-top: 8px;
     }
     .bar-step { flex: 1; height: 100%; }
     .bar-now {
       position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 3px;
-      background: #fff;
+      top: 0; bottom: 0;
+      width: 2.5px;
+      background: #FAFAFA;
+      box-shadow: 0 0 6px rgba(0,0,0,0.6);
     }
     .bar-labels {
       display: flex;
       justify-content: space-between;
-      color: var(--muted);
+      color: var(--sub);
       font-size: 11px;
-      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+      margin-top: 8px;
     }
     .grid24 {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
       gap: 6px;
+      margin-top: 4px;
     }
     .cell {
-      height: 44px;
+      height: 40px;
       border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 12px;
-      font-weight: 700;
-      color: #fff;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: #FAFAFA;
     }
-    .cell.now { outline: 2px solid #fff; outline-offset: -2px; }
-    .legend {
-      display: flex;
-      justify-content: space-evenly;
-      margin: 10px 0;
+    .cell.now {
+      box-shadow: inset 0 0 0 2px #FAFAFA;
+    }
+
+    /* Grouped List */
+    .section-label {
       font-size: 12px;
-      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--sub);
+      margin: 0 0 10px 6px;
     }
-    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .grouped-card {
+      background: var(--card);
+      border-radius: 22px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
     .iv-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 14px;
-      margin-bottom: 8px;
-      font-size: 14px;
+      justify-content: space-between;
+      padding: 14px 16px;
+      position: relative;
     }
-    .iv-time { font-weight: 600; }
-    .iv-status { font-weight: 700; }
+    .iv-row + .iv-row::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 34px;
+      right: 16px;
+      height: 1px;
+      background: var(--divider);
+    }
+    .iv-row.past { opacity: 0.4; }
+    .iv-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .iv-bar {
+      width: 3px;
+      height: 28px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+    .iv-time-wrap { display: flex; flex-direction: column; gap: 2px; }
+    .iv-time {
+      font-size: 16px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .now-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ctrl);
+      color: var(--text);
+    }
+    .iv-dur {
+      font-size: 12px;
+      color: var(--sub);
+    }
+    .iv-status {
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="title">ІФ Світло</div>
-    <div class="controls">
-      <select id="queueSelect"></select>
-      <button id="refreshBtn" title="Оновити">↻</button>
+  <div id="glow" class="glow"></div>
+  <div class="content">
+    <div class="topbar">
+      <div class="app-title">ІФ Світло</div>
+      <div class="top-actions">
+        <select id="queueSelect" class="queue-pill"></select>
+        <button id="refreshBtn" class="icon-btn" title="Оновити">↻</button>
+      </div>
     </div>
-  </div>
 
-  <div id="banner" class="banner">
-    <div class="banner-top"><span class="dot" id="statusDot"></span><span id="statusText">Завантаження...</span></div>
-    <div class="banner-sub" id="statusSub"></div>
-  </div>
+    <div class="hero">
+      <div id="statusBadge" class="status-badge">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusLabel">Завантаження...</span>
+      </div>
+      <div id="heroTimer" class="hero-timer">—</div>
+      <div id="heroSub" class="hero-sub"></div>
+    </div>
 
-  <div class="tabs">
-    <button class="tab active" id="tabToday">Сьогодні</button>
-    <button class="tab" id="tabTomorrow">Завтра</button>
-  </div>
+    <div class="segmented">
+      <button class="seg-btn active" id="tabToday">Сьогодні</button>
+      <button class="seg-btn" id="tabTomorrow">Завтра</button>
+    </div>
 
-  <div class="chips">
-    <button class="chip active" data-mode="clock">Годинник</button>
-    <button class="chip" data-mode="bar">Шкала</button>
-    <button class="chip" data-mode="grid">Сітка</button>
-  </div>
+    <div class="viz-card">
+      <div class="viz-header">
+        <div class="mode-tabs">
+          <button class="mode-tab active" data-mode="clock">Годинник</button>
+          <button class="mode-tab" data-mode="bar">Шкала</button>
+          <button class="mode-tab" data-mode="grid">Сітка</button>
+        </div>
+        <div class="ampm-toggle" id="ampmToggle">
+          <button class="ampm-btn" id="btnAm">AM</button>
+          <button class="ampm-btn" id="btnPm">PM</button>
+        </div>
+      </div>
+      <div id="vizBody"></div>
+    </div>
 
-  <div class="ampm" id="ampmRow">
-    <button class="chip" id="btnAm">AM (00–12)</button>
-    <button class="chip" id="btnPm">PM (12–24)</button>
-  </div>
+    <div class="section-label">Розклад на день</div>
+    <div id="intervalsCard" class="grouped-card"></div>
 
-  <div id="vizContainer"></div>
-  <div class="legend">
-    <span><i class="dot" style="background:var(--on-solid)"></i>Є</span>
-    <span><i class="dot" style="background:var(--off)"></i>Немає</span>
-    <span><i class="dot" style="background:var(--maybe)"></i>Можливо</span>
+    <div id="footer" class="footer"></div>
   </div>
-  <div id="intervalsList"></div>
 
   <script>
     const QUEUES = ["1.1","1.2","2.1","2.2","3.1","3.2","4.1","4.2","5.1","5.2","6.1","6.2"];
     const API_BASE = "https://be-svitlo.oe.if.ua/schedule-by-queue?queue=";
-    const STATUS_LABEL = { on: "Світло є", off: "Відключення", maybe: "Можливе відключення" };
-    const STATUS_COLOR = { on: "rgba(34,197,94,0.82)", off: "#EF4444", maybe: "#F59E0B" };
-    const STATUS_SOLID = { on: "#22C55E", off: "#EF4444", maybe: "#F59E0B" };
+    const STATUS_LABEL = { on: "Світло є", off: "Відключення", maybe: "Можливе" };
+    const STATUS_COLOR = { on: "#30D158", off: "#FF453A", maybe: "#FF9F0A" };
+    const STATUS_RGB = { on: "48, 209, 88", off: "255, 69, 58", maybe: "255, 159, 10" };
 
     let selectedQueue = localStorage.getItem("if_svitlo_queue") || "1.1";
     let selectedTab = "today";
     let viewMode = "clock";
     let isPm = new Date().getHours() >= 12;
     let scheduleData = null;
+    let lastSyncStr = "";
 
     const queueSelect = document.getElementById("queueSelect");
     QUEUES.forEach(q => {
       const opt = document.createElement("option");
       opt.value = q;
-      opt.textContent = "Черга " + q;
+      opt.textContent = "Черга " + q + " ▾";
       if (q === selectedQueue) opt.selected = true;
       queueSelect.appendChild(opt);
     });
@@ -232,10 +407,15 @@
       return (h || 0) * 60 + (m || 0);
     }
 
+    function fmtDur(mins) {
+      const h = Math.floor(mins / 60), m = mins % 60;
+      if (h > 0 && m > 0) return `${h} год ${m} хв`;
+      if (h > 0) return `${h} год`;
+      return `${m} хв`;
+    }
+
     function fmtDate(d) {
-      const dd = String(d.getDate()).padStart(2, "0");
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      return `${dd}.${mm}.${d.getFullYear()}`;
+      return `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}.${d.getFullYear()}`;
     }
 
     function buildTimeline(rawSlots) {
@@ -254,7 +434,7 @@
     }
 
     async function loadSchedule() {
-      document.getElementById("refreshBtn").textContent = "...";
+      document.getElementById("refreshBtn").textContent = "·";
       try {
         const resp = await fetch(API_BASE + encodeURIComponent(selectedQueue));
         const arr = await resp.json();
@@ -273,6 +453,8 @@
           today: { date: todayStr, intervals: map[todayStr] || [{ start: "00:00", end: "24:00", status: "on" }] },
           tomorrow: map[tomStr] ? { date: tomStr, intervals: map[tomStr] } : null
         };
+        const now = new Date();
+        lastSyncStr = `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
         localStorage.setItem("if_svitlo_cache_" + selectedQueue, JSON.stringify(scheduleData));
       } catch (e) {
         const cached = localStorage.getItem("if_svitlo_cache_" + selectedQueue);
@@ -307,40 +489,51 @@
     function render() {
       if (!scheduleData) return;
       const now = new Date();
+      const nowMin = now.getHours() * 60 + now.getMinutes();
       const info = computeNextChange(scheduleData.today.intervals, scheduleData.tomorrow?.intervals, now);
-      document.getElementById("statusDot").style.background = STATUS_SOLID[info.cur];
-      let timerStr = "До кінця доби змін немає";
+
+      // Ambient glow + Hero
+      const rgb = STATUS_RGB[info.cur];
+      document.getElementById("glow").style.background =
+        `radial-gradient(circle, rgba(${rgb}, 0.14) 0%, rgba(${rgb}, 0) 70%)`;
+      const badge = document.getElementById("statusBadge");
+      badge.style.background = `rgba(${rgb}, 0.15)`;
+      badge.style.color = STATUS_COLOR[info.cur];
+      document.getElementById("statusDot").style.background = STATUS_COLOR[info.cur];
+      document.getElementById("statusLabel").textContent = STATUS_LABEL[info.cur];
+
       if (info.time) {
-        const act = info.next === "on" ? "Увімкнуть" : "Вимкнуть";
         const h = Math.floor(info.sec / 3600);
         const m = Math.floor((info.sec % 3600) / 60);
-        const dur = h > 0 ? `${h} год ${m} хв` : `${m} хв`;
-        const tgt = info.tom ? `завтра о ${info.time}` : `о ${info.time}`;
-        timerStr = `${act} через ${dur} (${tgt})`;
+        document.getElementById("heroTimer").textContent = h > 0 ? `${h} год ${m} хв` : `${m} хв`;
+        const act = info.next === "on" ? "Увімкнуть" : "Вимкнуть";
+        document.getElementById("heroSub").textContent = info.tom
+          ? `${act} завтра о ${info.time}`
+          : `${act} о ${info.time}`;
+      } else {
+        document.getElementById("heroTimer").textContent = "Без змін";
+        document.getElementById("heroSub").textContent = "До кінця доби відключень не заплановано";
       }
-      document.getElementById("statusText").textContent = `${STATUS_LABEL[info.cur]} · ${timerStr}`;
 
-      const activeDay = selectedTab === "today" ? scheduleData.today : (scheduleData.tomorrow || scheduleData.today);
-      const otherStart = isPm ? 0 : 720, otherEnd = isPm ? 720 : 1440;
-      const hasOther = activeDay.intervals.some(iv => iv.status !== "on" && parseMin(iv.end) > otherStart && parseMin(iv.start) < otherEnd);
-      const otherLbl = isPm ? "AM (00–12)" : "PM (12–24)";
-      document.getElementById("statusSub").textContent =
-        `${hasOther ? `У ${otherLbl} є планові відключення` : `У ${otherLbl} відключень не заплановано`} • Затверджено: ${scheduleData.approved || "—"}`;
-
-      document.getElementById("tabToday").textContent = `Сьогодні (${scheduleData.today.date})`;
+      // Tabs
+      document.getElementById("tabToday").textContent = `Сьогодні · ${scheduleData.today.date.slice(0,5)}`;
       document.getElementById("tabToday").classList.toggle("active", selectedTab === "today");
       document.getElementById("tabTomorrow").disabled = !scheduleData.tomorrow;
       document.getElementById("tabTomorrow").classList.toggle("active", selectedTab === "tomorrow");
 
-      document.getElementById("ampmRow").style.display = viewMode === "grid" ? "none" : "grid";
+      // AM/PM toggle
+      document.getElementById("ampmToggle").style.display = viewMode === "grid" ? "none" : "flex";
       document.getElementById("btnAm").classList.toggle("active", !isPm);
       document.getElementById("btnPm").classList.toggle("active", isPm);
 
-      const viz = document.getElementById("vizContainer");
-      const showNow = selectedTab === "today";
+      const activeDay = selectedTab === "today" ? scheduleData.today : (scheduleData.tomorrow || scheduleData.today);
+      const isToday = selectedTab === "today";
+
+      // Visualization
+      const vizBody = document.getElementById("vizBody");
       if (viewMode === "clock") {
-        viz.innerHTML = `<div class="card clock-wrap"><canvas id="clockCanvas" width="270" height="270"></canvas></div>`;
-        drawClock(document.getElementById("clockCanvas"), activeDay.intervals, showNow ? now : null);
+        vizBody.innerHTML = `<div class="clock-wrap"><canvas id="clockCanvas"></canvas></div>`;
+        drawClock(document.getElementById("clockCanvas"), activeDay.intervals, isToday ? now : null);
       } else if (viewMode === "bar") {
         const halfStart = isPm ? 720 : 0;
         let steps = "";
@@ -349,32 +542,51 @@
           const st = (activeDay.intervals.find(iv => mid >= parseMin(iv.start) && mid < parseMin(iv.end)) || { status: "on" }).status;
           steps += `<div class="bar-step" style="background:${STATUS_COLOR[st]}"></div>`;
         }
-        let nowMarker = "";
-        if (showNow && (now.getHours() >= 12) === isPm) {
-          const pct = (((now.getHours() * 60 + now.getMinutes()) - halfStart) / 720) * 100;
-          nowMarker = `<div class="bar-now" style="left:calc(${pct}% - 1.5px)"></div>`;
+        let marker = "";
+        if (isToday && (now.getHours() >= 12) === isPm) {
+          const pct = ((nowMin - halfStart) / 720) * 100;
+          marker = `<div class="bar-now" style="left:calc(${pct}% - 1.25px)"></div>`;
         }
         const lbls = isPm ? ["12","15","18","21","24"] : ["00","03","06","09","12"];
-        viz.innerHTML = `<div class="card"><div class="bar-track">${steps}${nowMarker}</div><div class="bar-labels">${lbls.map(l => `<span>${l}</span>`).join("")}</div></div>`;
+        vizBody.innerHTML = `<div class="bar-track">${steps}${marker}</div><div class="bar-labels">${lbls.map(l => `<span>${l}</span>`).join("")}</div>`;
       } else {
         let cells = "";
         for (let h = 0; h < 24; h++) {
           const mid = h * 60 + 30;
           const st = (activeDay.intervals.find(iv => mid >= parseMin(iv.start) && mid < parseMin(iv.end)) || { status: "on" }).status;
-          const isCur = showNow && now.getHours() === h ? " now" : "";
-          cells += `<div class="cell${isCur}" style="background:${STATUS_COLOR[st]}">${String(h).padStart(2,"0")}:00</div>`;
+          const curCls = isToday && now.getHours() === h ? " now" : "";
+          cells += `<div class="cell${curCls}" style="background:rgba(${STATUS_RGB[st]}, 0.78)">${String(h).padStart(2,"0")}</div>`;
         }
-        viz.innerHTML = `<div class="card"><div class="grid24">${cells}</div></div>`;
+        vizBody.innerHTML = `<div class="grid24">${cells}</div>`;
       }
 
-      document.getElementById("intervalsList").innerHTML = activeDay.intervals.map(iv =>
-        `<div class="iv-row"><span class="iv-time">${iv.start} – ${iv.end}</span><span class="iv-status" style="color:${STATUS_SOLID[iv.status]}">${STATUS_LABEL[iv.status]}</span></div>`
-      ).join("");
+      // Grouped intervals list
+      document.getElementById("intervalsCard").innerHTML = activeDay.intervals.map(iv => {
+        const sMin = parseMin(iv.start), eMin = parseMin(iv.end);
+        const isPast = isToday && eMin <= nowMin;
+        const isCurrent = isToday && nowMin >= sMin && nowMin < eMin;
+        const bgStyle = isCurrent ? `background:rgba(${STATUS_RGB[iv.status]}, 0.08)` : "";
+        return `
+          <div class="iv-row${isPast ? " past" : ""}" style="${bgStyle}">
+            <div class="iv-left">
+              <div class="iv-bar" style="background:${STATUS_COLOR[iv.status]}"></div>
+              <div class="iv-time-wrap">
+                <div class="iv-time">${iv.start} – ${iv.end}${isCurrent ? `<span class="now-badge">Зараз</span>` : ""}</div>
+                <div class="iv-dur">${fmtDur(eMin - sMin)}</div>
+              </div>
+            </div>
+            <div class="iv-status" style="color:${STATUS_COLOR[iv.status]}">${STATUS_LABEL[iv.status]}</div>
+          </div>`;
+      }).join("");
+
+      const appr = scheduleData.approved ? `Затверджено: ${scheduleData.approved}` : "";
+      const sync = lastSyncStr ? `Оновлено: ${lastSyncStr}` : "";
+      document.getElementById("footer").textContent = [appr, sync].filter(Boolean).join(" · ");
     }
 
     function drawClock(canvas, intervals, now) {
       const dpr = window.devicePixelRatio || 1;
-      const size = 270;
+      const size = 232;
       canvas.width = size * dpr;
       canvas.height = size * dpr;
       canvas.style.width = size + "px";
@@ -382,75 +594,84 @@
       const ctx = canvas.getContext("2d");
       ctx.scale(dpr, dpr);
 
-      const cx = size / 2, cy = size / 2, stroke = 22, pad = 8;
+      const cx = size / 2, cy = size / 2, stroke = 16, pad = 6;
       const radius = (size - pad * 2 - stroke) / 2;
 
+      // Soft inner dial
       ctx.beginPath();
       ctx.arc(cx, cy, radius - stroke / 2, 0, Math.PI * 2);
-      ctx.fillStyle = "#1E232D";
+      ctx.fillStyle = "#1A1A20";
       ctx.fill();
 
+      // Status arcs with subtle 2-degree gap
       const halfStart = isPm ? 720 : 0, halfEnd = isPm ? 1440 : 720;
+      const gapRad = (1.8 * Math.PI) / 180;
       for (const iv of intervals) {
         const s = Math.max(parseMin(iv.start), halfStart);
         const e = Math.min(parseMin(iv.end), halfEnd);
         if (e > s) {
-          const a1 = -Math.PI / 2 + ((s - halfStart) / 720) * Math.PI * 2;
-          const a2 = -Math.PI / 2 + ((e - halfStart) / 720) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(cx, cy, radius, a1, a2);
-          ctx.strokeStyle = STATUS_COLOR[iv.status];
-          ctx.lineWidth = stroke;
-          ctx.stroke();
+          const a1 = -Math.PI / 2 + ((s - halfStart) / 720) * Math.PI * 2 + gapRad / 2;
+          const a2 = -Math.PI / 2 + ((e - halfStart) / 720) * Math.PI * 2 - gapRad / 2;
+          if (a2 > a1) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, a1, a2);
+            ctx.strokeStyle = STATUS_COLOR[iv.status];
+            ctx.lineWidth = stroke;
+            ctx.lineCap = "butt";
+            ctx.stroke();
+          }
         }
       }
 
+      // 60 ticks
       for (let m = 0; m < 60; m++) {
         const isH = m % 5 === 0;
         const rad = -Math.PI / 2 + (m / 60) * Math.PI * 2;
-        const r1 = radius - stroke / 2 - 4;
-        const r2 = r1 - (isH ? 9 : 4);
+        const r1 = radius - stroke / 2 - 5;
+        const r2 = r1 - (isH ? 7 : 3);
         ctx.beginPath();
         ctx.moveTo(cx + r1 * Math.cos(rad), cy + r1 * Math.sin(rad));
         ctx.lineTo(cx + r2 * Math.cos(rad), cy + r2 * Math.sin(rad));
-        ctx.strokeStyle = isH ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.3)";
-        ctx.lineWidth = isH ? 2 : 1;
+        ctx.strokeStyle = isH ? "rgba(250,250,250,0.65)" : "rgba(250,250,250,0.18)";
+        ctx.lineWidth = isH ? 1.5 : 1;
         ctx.stroke();
       }
 
+      // Numbers 12..11
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       for (let h = 0; h < 12; h++) {
         const isMajor = h % 3 === 0;
         const rad = -Math.PI / 2 + (h / 12) * Math.PI * 2;
-        const lr = radius - stroke / 2 - 25;
-        ctx.font = isMajor ? "bold 16px sans-serif" : "13px sans-serif";
-        ctx.fillStyle = isMajor ? "#FFFFFF" : "#CBD5E1";
+        const lr = radius - stroke / 2 - 23;
+        ctx.font = isMajor ? "600 14px -apple-system, sans-serif" : "400 12px -apple-system, sans-serif";
+        ctx.fillStyle = isMajor ? "#FAFAFA" : "#8E8E98";
         ctx.fillText(h === 0 ? "12" : String(h), cx + lr * Math.cos(rad), cy + lr * Math.sin(rad));
       }
 
+      // Hands: white hour + silver minute + accent center dot
       if (now && (now.getHours() >= 12) === isPm) {
         const h12 = (now.getHours() % 12) + now.getMinutes() / 60;
         const hRad = -Math.PI / 2 + (h12 / 12) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + radius * 0.45 * Math.cos(hRad), cy + radius * 0.45 * Math.sin(hRad));
-        ctx.strokeStyle = "#FFFFFF";
-        ctx.lineWidth = 4;
+        ctx.lineTo(cx + radius * 0.44 * Math.cos(hRad), cy + radius * 0.44 * Math.sin(hRad));
+        ctx.strokeStyle = "#FAFAFA";
+        ctx.lineWidth = 3.5;
         ctx.lineCap = "round";
         ctx.stroke();
 
         const mRad = -Math.PI / 2 + (now.getMinutes() / 60) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + radius * 0.68 * Math.cos(mRad), cy + radius * 0.68 * Math.sin(mRad));
-        ctx.strokeStyle = "#38BDF8";
-        ctx.lineWidth = 2.5;
+        ctx.lineTo(cx + radius * 0.66 * Math.cos(mRad), cy + radius * 0.66 * Math.sin(mRad));
+        ctx.strokeStyle = "#A1A1AA";
+        ctx.lineWidth = 2.2;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-        ctx.fillStyle = "#38BDF8";
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+        ctx.fillStyle = "#FF453A";
         ctx.fill();
       }
     }
@@ -465,9 +686,9 @@
     document.getElementById("tabTomorrow").onclick = () => { selectedTab = "tomorrow"; render(); };
     document.getElementById("btnAm").onclick = () => { isPm = false; render(); };
     document.getElementById("btnPm").onclick = () => { isPm = true; render(); };
-    document.querySelectorAll(".chips .chip").forEach(btn => {
+    document.querySelectorAll(".mode-tab").forEach(btn => {
       btn.onclick = () => {
-        document.querySelectorAll(".chips .chip").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".mode-tab").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
         viewMode = btn.dataset.mode;
         render();

@@ -92,16 +92,16 @@ private fun WidgetContent(
         computeNextChange(it.today.intervals, it.tomorrow?.intervals, now)
     }
     val statusColor = when (info?.currentStatus) {
-        LightStatus.OFF -> Color(0xFFEF4444)
-        LightStatus.MAYBE -> Color(0xFFF59E0B)
-        else -> Color(0xFF22C55E)
+        LightStatus.OFF -> Color(0xFFFF453A)
+        LightStatus.MAYBE -> Color(0xFFFF9F0A)
+        else -> Color(0xFF30D158)
     }
 
     Row(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(Color(0xFF171A21))
-            .padding(10.dp)
+            .background(Color(0xFF141418))
+            .padding(12.dp)
             .clickable(actionStartActivity<MainActivity>()),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -169,7 +169,7 @@ private fun WidgetContent(
             Text(
                 text = "↻",
                 style = TextStyle(
-                    color = ColorProvider(Color(0xFF38BDF8)),
+                    color = ColorProvider(Color(0xFF8E8E98)),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 ),
@@ -249,7 +249,7 @@ private fun renderClock12hDialBitmap(
 
     // Dial background
     val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.rgb(30, 35, 45)
+        color = android.graphics.Color.rgb(26, 26, 32)
         style = Paint.Style.FILL
     }
     canvas.drawCircle(cx, cy, radius - stroke / 2f, bgPaint)
@@ -269,15 +269,15 @@ private fun renderClock12hDialBitmap(
         val intervals = if (isTomorrow) tomorrowIntervals else todayIntervals
 
         arcPaint.color = if (intervals == null) {
-            android.graphics.Color.rgb(71, 85, 105) // neutral gray if tomorrow unavailable
+            android.graphics.Color.rgb(82, 82, 91)
         } else {
             val st = intervals.firstOrNull {
                 (dayMin + 2) in parseMinutes(it.start) until parseMinutes(it.end)
             }?.status ?: LightStatus.ON
             when (st) {
-                LightStatus.ON -> android.graphics.Color.argb(210, 34, 197, 94)
-                LightStatus.OFF -> android.graphics.Color.rgb(239, 68, 68)
-                LightStatus.MAYBE -> android.graphics.Color.rgb(245, 158, 11)
+                LightStatus.ON -> android.graphics.Color.rgb(48, 209, 88)
+                LightStatus.OFF -> android.graphics.Color.rgb(255, 69, 58)
+                LightStatus.MAYBE -> android.graphics.Color.rgb(255, 159, 10)
             }
         }
         val clockMin = absMin % 720

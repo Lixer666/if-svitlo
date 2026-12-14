@@ -9,14 +9,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -24,14 +21,19 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,16 +44,19 @@ import java.time.LocalTime
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val BgDark = Color(0xFF0F1115)
-private val CardDark = Color(0xFF171A21)
-private val SecondaryDark = Color(0xFF1E232D)
-private val BorderDark = Color(0xFF2C3340)
-private val AccentSky = Color(0xFF38BDF8)
+private val BgOled = Color(0xFF09090B)
+private val CardSurface = Color(0xFF141418)
+private val CtrlSurface = Color(0xFF1C1C22)
+private val ActiveSlider = Color(0xFF27272F)
+private val PillLight = Color(0xFFF4F4F5)
+private val TextPrimary = Color(0xFFFAFAFA)
+private val TextSecondary = Color(0xFF8E8E98)
+private val TextMuted = Color(0xFF52525B)
+private val DividerColor = Color(0xFF23232A)
 
-private val ColorOn = Color(0xFF22C55E).copy(alpha = 0.82f)
-private val ColorOnSolid = Color(0xFF22C55E)
-private val ColorOff = Color(0xFFEF4444)
-private val ColorMaybe = Color(0xFFF59E0B)
+private val ColorOn = Color(0xFF30D158)
+private val ColorOff = Color(0xFFFF453A)
+private val ColorMaybe = Color(0xFFFF9F0A)
 
 private fun statusColor(status: LightStatus): Color = when (status) {
     LightStatus.ON -> ColorOn
@@ -59,10 +64,14 @@ private fun statusColor(status: LightStatus): Color = when (status) {
     LightStatus.MAYBE -> ColorMaybe
 }
 
-private fun statusSolidColor(status: LightStatus): Color = when (status) {
-    LightStatus.ON -> ColorOnSolid
-    LightStatus.OFF -> ColorOff
-    LightStatus.MAYBE -> ColorMaybe
+private fun formatDuration(minutes: Int): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h > 0 && m > 0 -> "$h год $m хв"
+        h > 0 -> "$h год"
+        else -> "$m хв"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,10 +113,10 @@ fun MainScreen(
     availableUpdate?.let { update ->
         AlertDialog(
             onDismissRequest = { if (!isDownloadingUpdate) availableUpdate = null },
-            containerColor = CardDark,
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFCBD5E1),
-            title = { Text("Доступне оновлення v${update.version}", fontWeight = FontWeight.Bold) },
+            containerColor = CardSurface,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            title = { Text("Оновлення v${update.version}", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
                     Text(update.releaseNotes, fontSize = 14.sp)
@@ -115,15 +124,15 @@ fun MainScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         LinearProgressIndicator(
                             progress = { downloadProgress },
-                            color = AccentSky,
-                            trackColor = SecondaryDark,
+                            color = PillLight,
+                            trackColor = CtrlSurface,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Завантаження: ${(downloadProgress * 100).toInt()}%",
                             fontSize = 12.sp,
-                            color = AccentSky
+                            color = TextPrimary
                         )
                     }
                 }
@@ -148,288 +157,520 @@ fun MainScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentSky, contentColor = BgDark)
+                    colors = ButtonDefaults.buttonColors(containerColor = PillLight, contentColor = BgOled),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(if (isDownloadingUpdate) "Завантаження..." else "Оновити", fontWeight = FontWeight.Bold)
+                    Text(if (isDownloadingUpdate) "Завантаження..." else "Оновити", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 if (!isDownloadingUpdate) {
                     TextButton(onClick = { availableUpdate = null }) {
-                        Text("Пізніше", color = Color(0xFF94A3B8))
+                        Text("Пізніше", color = TextSecondary)
                     }
                 }
             }
         )
     }
 
-    Scaffold(containerColor = BgDark) { padding ->
-        PullToRefreshBox(
-            isRefreshing = isLoading,
-            onRefresh = onRefresh,
+    val nextInfo = schedule?.let {
+        computeNextChange(it.today.intervals, it.tomorrow?.intervals, now)
+    }
+    val glowColor = statusColor(nextInfo?.currentStatus ?: LightStatus.ON)
+
+    Scaffold(containerColor = BgOled) { padding ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(glowColor.copy(alpha = 0.13f), Color.Transparent),
+                        center = Offset(540f, 180f),
+                        radius = 700f
+                    )
+                )
                 .padding(padding)
         ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            // Single-line header + compact controls that never clip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize()
             ) {
-                Text(
-                    text = "ІФ Світло",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        OutlinedButton(
-                            onClick = { queueMenuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, BorderDark),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark)
-                        ) {
-                            Text(selectedQueue, fontSize = 12.sp, color = Color.White, maxLines = 1)
-                        }
-                        DropdownMenu(
-                            expanded = queueMenuExpanded,
-                            onDismissRequest = { queueMenuExpanded = false }
-                        ) {
-                            ScheduleRepository.ALL_QUEUES.forEach { q ->
-                                DropdownMenuItem(
-                                    text = { Text("Черга $q") },
-                                    onClick = {
-                                        queueMenuExpanded = false
-                                        onSelectQueue(q)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Box {
-                        OutlinedButton(
-                            onClick = { widgetMenuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, BorderDark),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark),
-                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
-                        ) {
-                            Text("⚙", fontSize = 15.sp, color = AccentSky, maxLines = 1)
-                        }
-                        DropdownMenu(
-                            expanded = widgetMenuExpanded,
-                            onDismissRequest = { widgetMenuExpanded = false }
-                        ) {
-                            WidgetDisplayMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = { Text("Віджет: ${mode.label}") },
-                                    onClick = {
-                                        widgetMenuExpanded = false
-                                        onSelectWidgetMode(mode)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onRefresh,
-                        enabled = !isLoading,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, BorderDark),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark),
-                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
-                    ) {
-                        Text(if (isLoading) "..." else "↻", fontSize = 15.sp, color = Color.White)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            BackgroundHelperBanner(context = context)
-
-            if (errorMessage != null && schedule == null) {
-                Text(
-                    text = "Помилка завантаження: $errorMessage",
-                    color = ColorOff,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-            }
-
-            if (schedule != null) {
-                val activeDay = if (selectedTab == 0) schedule.today else (schedule.tomorrow ?: schedule.today)
-                val nextInfo = computeNextChange(
-                    todayIntervals = schedule.today.intervals,
-                    tomorrowIntervals = schedule.tomorrow?.intervals,
-                    now = now
-                )
-                StatusBannerCard(nextInfo, schedule, lastSyncTime, activeDay.intervals, isPm)
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Today / Tomorrow tabs
-                Row(
+                LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CardDark)
-                        .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
                 ) {
-                    val todaySelected = selectedTab == 0
-                    val shortTodayDate = schedule.today.date.take(5)
-                    Button(
-                        onClick = { selectedTab = 0 },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (todaySelected) SecondaryDark else Color.Transparent,
-                            contentColor = if (todaySelected) Color.White else Color(0xFF94A3B8)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-                    ) {
-                        Text("Сьогодні · $shortTodayDate", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                    }
-                    Button(
-                        onClick = { selectedTab = 1 },
-                        enabled = schedule.tomorrow != null,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (!todaySelected) SecondaryDark else Color.Transparent,
-                            contentColor = if (!todaySelected) Color.White else Color(0xFF94A3B8)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-                    ) {
-                        Text("Завтра", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // View mode row (compact buttons so labels never clip)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    WidgetDisplayMode.entries.forEach { mode ->
-                        val selected = viewMode == mode
-                        OutlinedButton(
-                            onClick = { viewMode = mode },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (selected) AccentSky else BorderDark),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (selected) AccentSky.copy(alpha = 0.16f) else CardDark,
-                                contentColor = if (selected) AccentSky else Color(0xFF94A3B8)
-                            ),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                    // 1. Clean TopBar
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(mode.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                            Text(
+                                text = "ІФ Світло",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.3).sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                color = TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(CtrlSurface)
+                                            .clickable { queueMenuExpanded = true }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Черга $selectedQueue ▾",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = queueMenuExpanded,
+                                        onDismissRequest = { queueMenuExpanded = false },
+                                        containerColor = CardSurface
+                                    ) {
+                                        ScheduleRepository.ALL_QUEUES.forEach { q ->
+                                            DropdownMenuItem(
+                                                text = { Text("Черга $q", color = TextPrimary) },
+                                                onClick = {
+                                                    queueMenuExpanded = false
+                                                    onSelectQueue(q)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Box {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(CtrlSurface)
+                                            .clickable { widgetMenuExpanded = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("⚙", fontSize = 15.sp, color = TextSecondary)
+                                    }
+                                    DropdownMenu(
+                                        expanded = widgetMenuExpanded,
+                                        onDismissRequest = { widgetMenuExpanded = false },
+                                        containerColor = CardSurface
+                                    ) {
+                                        WidgetDisplayMode.entries.forEach { mode ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    val prefix = if (mode == widgetMode) "✓ " else "   "
+                                                    Text("${prefix}Віджет: ${mode.label}", color = TextPrimary)
+                                                },
+                                                onClick = {
+                                                    widgetMenuExpanded = false
+                                                    onSelectWidgetMode(mode)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(CtrlSurface)
+                                        .clickable(enabled = !isLoading) { onRefresh() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(if (isLoading) "·" else "↻", fontSize = 15.sp, color = TextSecondary)
+                                }
+                            }
                         }
                     }
-                }
 
-                if (viewMode != WidgetDisplayMode.GRID_24H) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AmPmButton("AM (00–12)", !isPm, Modifier.weight(1f)) { isPm = false }
-                        AmPmButton("PM (12–24)", isPm, Modifier.weight(1f)) { isPm = true }
+                    item {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        BackgroundHelperBanner(context = context)
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                    if (errorMessage != null && schedule == null) {
+                        item {
+                            Text(
+                                text = "Помилка завантаження: $errorMessage",
+                                color = ColorOff,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(vertical = 16.dp)
+                            )
+                        }
+                    }
 
-                val showNowMarker = selectedTab == 0
+                    if (schedule != null && nextInfo != null) {
+                        val activeDay = if (selectedTab == 0) schedule.today else (schedule.tomorrow ?: schedule.today)
+                        val isToday = selectedTab == 0
+                        val nowMin = now.hour * 60 + now.minute
 
-                when (viewMode) {
-                    WidgetDisplayMode.CLOCK_24H -> {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            item {
-                                Clock12hView(
-                                    intervals = activeDay.intervals,
-                                    isPm = isPm,
-                                    now = if (showNowMarker) now else null
+                        // 2. Hero Status Block (borderless, airy typography)
+                        item {
+                            HeroStatusBlock(info = nextInfo, emergency = schedule.emergency)
+                        }
+
+                        // 3. Single Segmented Control: Today / Tomorrow
+                        item {
+                            val shortToday = schedule.today.date.take(5)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(CardSurface)
+                                    .padding(4.dp)
+                            ) {
+                                SegmentedTab(
+                                    label = "Сьогодні · $shortToday",
+                                    selected = selectedTab == 0,
+                                    enabled = true,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { selectedTab = 0 }
+                                )
+                                SegmentedTab(
+                                    label = "Завтра",
+                                    selected = selectedTab == 1,
+                                    enabled = schedule.tomorrow != null,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { selectedTab = 1 }
                                 )
                             }
-                            item { LegendRow() }
-                            items(activeDay.intervals) { iv -> IntervalRow(iv) }
+                            Spacer(modifier = Modifier.height(16.dp))
                         }
-                    }
-                    WidgetDisplayMode.BAR_24H -> {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            item {
-                                TimelineBar12h(
-                                    intervals = activeDay.intervals,
-                                    isPm = isPm,
-                                    now = if (showNowMarker) now else null
-                                )
+
+                        // 4. Visualization Card (#141418, 24.dp)
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(CardSurface)
+                                    .padding(16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        WidgetDisplayMode.entries.forEach { mode ->
+                                            val sel = viewMode == mode
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(if (sel) CtrlSurface else Color.Transparent)
+                                                    .clickable { viewMode = mode }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = mode.label,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (sel) TextPrimary else TextSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (viewMode != WidgetDisplayMode.GRID_24H) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(CtrlSurface)
+                                                .padding(2.dp)
+                                        ) {
+                                            AmPmPill("AM", !isPm) { isPm = false }
+                                            AmPmPill("PM", isPm) { isPm = true }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                when (viewMode) {
+                                    WidgetDisplayMode.CLOCK_24H -> {
+                                        Clock12hView(
+                                            intervals = activeDay.intervals,
+                                            isPm = isPm,
+                                            now = if (isToday) now else null
+                                        )
+                                    }
+                                    WidgetDisplayMode.BAR_24H -> {
+                                        TimelineBar12h(
+                                            intervals = activeDay.intervals,
+                                            isPm = isPm,
+                                            now = if (isToday) now else null
+                                        )
+                                    }
+                                    WidgetDisplayMode.GRID_24H -> {
+                                        HourlyGrid24h(
+                                            intervals = activeDay.intervals,
+                                            currentHour = if (isToday) now.hour else -1
+                                        )
+                                    }
+                                }
                             }
-                            item { LegendRow() }
-                            items(activeDay.intervals) { iv -> IntervalRow(iv) }
+                            Spacer(modifier = Modifier.height(22.dp))
+                        }
+
+                        // 5. Grouped Schedule List
+                        item {
+                            Text(
+                                text = "РОЗКЛАД НА ДЕНЬ",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.6.sp,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(start = 6.dp, bottom = 10.dp)
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(CardSurface)
+                            ) {
+                                activeDay.intervals.forEachIndexed { index, iv ->
+                                    val sMin = parseMinutes(iv.start)
+                                    val eMin = parseMinutes(iv.end)
+                                    val isPast = isToday && eMin <= nowMin
+                                    val isCurrent = isToday && nowMin in sMin until eMin
+
+                                    GroupedIntervalRow(
+                                        iv = iv,
+                                        durationMinutes = eMin - sMin,
+                                        isPast = isPast,
+                                        isCurrent = isCurrent
+                                    )
+                                    if (index < activeDay.intervals.lastIndex) {
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp,
+                                            color = DividerColor,
+                                            modifier = Modifier.padding(start = 34.dp, end = 16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(22.dp))
+                        }
+
+                        // 6. Technical Footer
+                        item {
+                            val parts = buildList {
+                                if (schedule.approvedSince.isNotEmpty()) add("Затверджено: ${schedule.approvedSince}")
+                                if (lastSyncTime.isNotEmpty()) add("Оновлено: $lastSyncTime")
+                            }
+                            Text(
+                                text = parts.joinToString(" · "),
+                                fontSize = 12.sp,
+                                color = TextMuted,
+                                textAlign = TextAlign.Center,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else if (isLoading) {
+                        item {
+                            Box(
+                                modifier = Modifier.fillParentMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = PillLight)
+                            }
                         }
                     }
-                    WidgetDisplayMode.GRID_24H -> {
-                        HourlyGrid24h(
-                            intervals = activeDay.intervals,
-                            currentHour = if (showNowMarker) now.hour else -1
-                        )
-                    }
-                }
-            } else if (isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = AccentSky)
                 }
             }
-        }
         }
     }
 }
 
 @Composable
-private fun AmPmButton(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.height(34.dp),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (selected) AccentSky else BorderDark),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) AccentSky.copy(alpha = 0.15f) else CardDark,
-            contentColor = if (selected) AccentSky else Color(0xFF94A3B8)
-        ),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+private fun HeroStatusBlock(info: NextChangeInfo, emergency: Boolean) {
+    val accent = statusColor(info.currentStatus)
+    val badgeText = if (emergency) "Екстрене (ГАВ)" else info.currentStatus.label
+
+    val mainDigits: String
+    val subText: String
+    if (info.nextChangeTime == null) {
+        mainDigits = "Без змін"
+        subText = "До кінця доби відключень не заплановано"
+    } else {
+        val h = info.secondsRemaining / 3600
+        val m = (info.secondsRemaining % 3600) / 60
+        mainDigits = if (h > 0) "$h год $m хв" else "$m хв"
+        val act = if (info.nextStatus == LightStatus.ON) "Увімкнуть" else "Вимкнуть"
+        subText = if (info.isTomorrow) "$act завтра о ${info.nextChangeTime}" else "$act о ${info.nextChangeTime}"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.15f))
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(accent))
+            Text(text = badgeText, color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = mainDigits,
+            color = TextPrimary,
+            fontSize = 38.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-1).sp,
+            style = TextStyle(fontFeatureSettings = "tnum")
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Text(
+            text = subText,
+            color = Color(0xFFA1A1AA),
+            fontSize = 15.sp
+        )
+    }
+}
+
+@Composable
+private fun SegmentedTab(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) ActiveSlider else Color.Transparent)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (selected) TextPrimary else TextSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun AmPmPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) PillLight else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (selected) BgOled else TextSecondary
+        )
+    }
+}
+
+@Composable
+private fun GroupedIntervalRow(
+    iv: TimeInterval,
+    durationMinutes: Int,
+    isPast: Boolean,
+    isCurrent: Boolean
+) {
+    val accent = statusColor(iv.status)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isCurrent) accent.copy(alpha = 0.08f) else Color.Transparent)
+            .alpha(if (isPast) 0.4f else 1f)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(28.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${iv.start} – ${iv.end}",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextPrimary,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                    if (isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(CtrlSurface)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text("Зараз", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        }
+                    }
+                }
+                Text(
+                    text = formatDuration(durationMinutes),
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+            }
+        }
+        Text(
+            text = iv.status.label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = accent
+        )
     }
 }
 
@@ -447,127 +688,65 @@ private fun BackgroundHelperBanner(context: Context) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SecondaryDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardSurface)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (!ignoringBattery) {
-            OutlinedButton(
-                onClick = {
-                    val intent = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    runCatching { context.startActivity(intent) }
-                    ignoringBattery = pm.isIgnoringBatteryOptimizations(context.packageName)
-                },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, AccentSky),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentSky)
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(CtrlSurface)
+                    .clickable {
+                        val intent = Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        runCatching { context.startActivity(intent) }
+                        ignoringBattery = pm.isIgnoringBatteryOptimizations(context.packageName)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text("Увімкнути фон", fontSize = 12.sp, maxLines = 1)
+                Text("Увімкнути фон", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             }
         }
         if (isXiaomi) {
-            OutlinedButton(
-                onClick = {
-                    val miuiIntent = Intent().apply {
-                        component = ComponentName(
-                            "com.miui.securitycenter",
-                            "com.miui.permcenter.autostart.AutoStartManagementActivity"
-                        )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(CtrlSurface)
+                    .clickable {
+                        val miuiIntent = Intent().apply {
+                            component = ComponentName(
+                                "com.miui.securitycenter",
+                                "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                            )
+                        }
+                        try {
+                            context.startActivity(miuiIntent)
+                        } catch (_: Exception) {
+                            val fallback = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(fallback)
+                        }
                     }
-                    try {
-                        context.startActivity(miuiIntent)
-                    } catch (_: Exception) {
-                        val fallback = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:${context.packageName}")
-                        )
-                        context.startActivity(fallback)
-                    }
-                },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, BorderDark),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text("Автозапуск Xiaomi", fontSize = 12.sp, maxLines = 1)
+                Text("Автозапуск Xiaomi", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             }
         }
         Spacer(modifier = Modifier.weight(1f))
-        TextButton(
-            onClick = { dismissed = true },
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            Text("✕", color = Color(0xFF94A3B8), fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun StatusBannerCard(
-    info: NextChangeInfo,
-    schedule: QueueSchedule,
-    lastSyncTime: String,
-    intervals: List<TimeInterval>,
-    isPm: Boolean
-) {
-    val accent = statusSolidColor(info.currentStatus)
-    val statusText = if (schedule.emergency) "ЕКСТРЕНЕ (ГАВ)" else info.currentStatus.label
-
-    val timerPart = if (info.nextChangeTime == null) {
-        "До кінця доби змін немає"
-    } else {
-        val actionWord = if (info.nextStatus == LightStatus.ON) "Увімкнуть" else "Вимкнуть"
-        val h = info.secondsRemaining / 3600
-        val m = (info.secondsRemaining % 3600) / 60
-        val dur = if (h > 0) "$h год $m хв" else "$m хв"
-        val target = if (info.isTomorrow) "завтра о ${info.nextChangeTime}" else "о ${info.nextChangeTime}"
-        "$actionWord через $dur ($target)"
-    }
-
-    val otherHalfStart = if (isPm) 0 else 720
-    val otherHalfEnd = if (isPm) 720 else 1440
-    val hasOtherHalfOutages = intervals.any { iv ->
-        iv.status != LightStatus.ON &&
-            parseMinutes(iv.end) > otherHalfStart &&
-            parseMinutes(iv.start) < otherHalfEnd
-    }
-    val otherHalfLabel = if (isPm) "AM (00–12)" else "PM (12–24)"
-    val hintText = if (hasOtherHalfOutages) {
-        "У $otherHalfLabel є планові відключення"
-    } else {
-        "У $otherHalfLabel відключень не заплановано"
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardDark)
-            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
-            .padding(14.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(accent))
-            Text(
-                text = "$statusText · $timerPart",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        val syncPart = if (lastSyncTime.isNotEmpty()) " • Оновлено: $lastSyncTime" else ""
         Text(
-            text = "$hintText • Затверджено: ${schedule.approvedSince.ifEmpty { "—" }}$syncPart",
-            color = Color(0xFF94A3B8),
-            fontSize = 12.sp
+            text = "✕",
+            color = TextSecondary,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .clickable { dismissed = true }
+                .padding(4.dp)
         )
     }
 }
@@ -581,43 +760,37 @@ private fun Clock12hView(
     val halfStartMin = if (isPm) 720 else 0
     val halfEndMin = if (isPm) 1440 else 720
 
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
-        border = BorderStroke(1.dp, BorderDark),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(220.dp)) {
-                val strokeWidth = 22.dp.toPx()
-                val pad = 8.dp.toPx()
-                val diameter = size.minDimension - pad * 2 - strokeWidth
-                val topLeft = Offset(pad + strokeWidth / 2f, pad + strokeWidth / 2f)
-                val arcSize = Size(diameter, diameter)
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val radius = diameter / 2f
+        Canvas(modifier = Modifier.size(230.dp)) {
+            val strokeWidth = 16.dp.toPx()
+            val pad = 6.dp.toPx()
+            val diameter = size.minDimension - pad * 2 - strokeWidth
+            val topLeft = Offset(pad + strokeWidth / 2f, pad + strokeWidth / 2f)
+            val arcSize = Size(diameter, diameter)
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = diameter / 2f
 
-                // Inner dial background
-                drawCircle(
-                    color = SecondaryDark,
-                    radius = radius - strokeWidth / 2f,
-                    center = center
-                )
+            // Soft inner dial
+            drawCircle(
+                color = Color(0xFF1A1A20),
+                radius = radius - strokeWidth / 2f,
+                center = center
+            )
 
-                // Colored status ring for selected 12h half (1-min precision)
-                intervals.forEach { iv ->
-                    val s = maxOf(parseMinutes(iv.start), halfStartMin)
-                    val e = minOf(parseMinutes(iv.end), halfEndMin)
-                    if (e > s) {
-                        val relStart = s - halfStartMin
-                        val relDur = e - s
-                        val startAngle = -90f + (relStart / 720f) * 360f
-                        val sweep = (relDur / 720f) * 360f
+            // Status arcs with 1.8° separation
+            val gapDeg = 1.8f
+            intervals.forEach { iv ->
+                val s = maxOf(parseMinutes(iv.start), halfStartMin)
+                val e = minOf(parseMinutes(iv.end), halfEndMin)
+                if (e > s) {
+                    val startAngle = -90f + ((s - halfStartMin) / 720f) * 360f + gapDeg / 2f
+                    val sweep = ((e - s) / 720f) * 360f - gapDeg
+                    if (sweep > 0.2f) {
                         drawArc(
                             color = statusColor(iv.status),
                             startAngle = startAngle,
@@ -629,71 +802,71 @@ private fun Clock12hView(
                         )
                     }
                 }
+            }
 
-                // 60 minute ticks + 12 hour ticks
-                for (m in 0 until 60) {
-                    val isHour = m % 5 == 0
-                    val rad = Math.toRadians(-90.0 + (m / 60.0) * 360.0)
-                    val outerR = radius - strokeWidth / 2f - 4.dp.toPx()
-                    val innerR = outerR - (if (isHour) 9.dp.toPx() else 4.dp.toPx())
-                    drawLine(
-                        color = if (isHour) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.3f),
-                        start = Offset(center.x + (outerR * cos(rad)).toFloat(), center.y + (outerR * sin(rad)).toFloat()),
-                        end = Offset(center.x + (innerR * cos(rad)).toFloat(), center.y + (innerR * sin(rad)).toFloat()),
-                        strokeWidth = if (isHour) 2.dp.toPx() else 1.dp.toPx()
-                    )
-                }
+            // 60 ticks
+            for (m in 0 until 60) {
+                val isHour = m % 5 == 0
+                val rad = Math.toRadians(-90.0 + (m / 60.0) * 360.0)
+                val outerR = radius - strokeWidth / 2f - 5.dp.toPx()
+                val innerR = outerR - (if (isHour) 7.dp.toPx() else 3.dp.toPx())
+                drawLine(
+                    color = if (isHour) TextPrimary.copy(alpha = 0.65f) else TextPrimary.copy(alpha = 0.18f),
+                    start = Offset(center.x + (outerR * cos(rad)).toFloat(), center.y + (outerR * sin(rad)).toFloat()),
+                    end = Offset(center.x + (innerR * cos(rad)).toFloat(), center.y + (innerR * sin(rad)).toFloat()),
+                    strokeWidth = if (isHour) 1.5.dp.toPx() else 1.dp.toPx()
+                )
+            }
 
-                // Numbers 12, 1..11 inside the ring
-                val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.rgb(203, 213, 225)
-                    textSize = 13.sp.toPx()
-                    textAlign = Paint.Align.CENTER
-                    typeface = Typeface.DEFAULT
-                }
-                val majorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.WHITE
-                    textSize = 16.sp.toPx()
-                    textAlign = Paint.Align.CENTER
-                    typeface = Typeface.DEFAULT_BOLD
-                }
+            // Numbers 12, 1..11
+            val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(142, 142, 152)
+                textSize = 12.sp.toPx()
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.DEFAULT
+            }
+            val majorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(250, 250, 250)
+                textSize = 14.sp.toPx()
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+            }
 
-                for (h in 0 until 12) {
-                    val label = if (h == 0) "12" else "$h"
-                    val isMajor = h % 3 == 0
-                    val rad = Math.toRadians(-90.0 + (h / 12.0) * 360.0)
-                    val labelR = radius - strokeWidth / 2f - 25.dp.toPx()
-                    val lx = center.x + (labelR * cos(rad)).toFloat()
-                    val ly = center.y + (labelR * sin(rad)).toFloat() + 5.dp.toPx()
-                    drawContext.canvas.nativeCanvas.drawText(
-                        label, lx, ly, if (isMajor) majorPaint else normalPaint
-                    )
-                }
+            for (h in 0 until 12) {
+                val label = if (h == 0) "12" else "$h"
+                val isMajor = h % 3 == 0
+                val rad = Math.toRadians(-90.0 + (h / 12.0) * 360.0)
+                val labelR = radius - strokeWidth / 2f - 23.dp.toPx()
+                val lx = center.x + (labelR * cos(rad)).toFloat()
+                val ly = center.y + (labelR * sin(rad)).toFloat() + 5.dp.toPx()
+                drawContext.canvas.nativeCanvas.drawText(
+                    label, lx, ly, if (isMajor) majorPaint else normalPaint
+                )
+            }
 
-                // Real-time hour & minute hands if now is in selected half
-                if (now != null && (now.hour >= 12) == isPm) {
-                    val hourIn12 = (now.hour % 12) + now.minute / 60f
-                    val hourRad = Math.toRadians(-90.0 + (hourIn12 / 12.0) * 360.0)
-                    val hourLen = radius * 0.45f
-                    drawLine(
-                        color = Color.White,
-                        start = center,
-                        end = Offset(center.x + (hourLen * cos(hourRad)).toFloat(), center.y + (hourLen * sin(hourRad)).toFloat()),
-                        strokeWidth = 4.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+            // White hour hand + silver minute hand + accent center dot
+            if (now != null && (now.hour >= 12) == isPm) {
+                val hourIn12 = (now.hour % 12) + now.minute / 60f
+                val hourRad = Math.toRadians(-90.0 + (hourIn12 / 12.0) * 360.0)
+                val hourLen = radius * 0.44f
+                drawLine(
+                    color = TextPrimary,
+                    start = center,
+                    end = Offset(center.x + (hourLen * cos(hourRad)).toFloat(), center.y + (hourLen * sin(hourRad)).toFloat()),
+                    strokeWidth = 3.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
 
-                    val minRad = Math.toRadians(-90.0 + (now.minute / 60.0) * 360.0)
-                    val minLen = radius * 0.68f
-                    drawLine(
-                        color = AccentSky,
-                        start = center,
-                        end = Offset(center.x + (minLen * cos(minRad)).toFloat(), center.y + (minLen * sin(minRad)).toFloat()),
-                        strokeWidth = 2.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawCircle(color = AccentSky, radius = 5.dp.toPx(), center = center)
-                }
+                val minRad = Math.toRadians(-90.0 + (now.minute / 60.0) * 360.0)
+                val minLen = radius * 0.66f
+                drawLine(
+                    color = Color(0xFFA1A1AA),
+                    start = center,
+                    end = Offset(center.x + (minLen * cos(minRad)).toFloat(), center.y + (minLen * sin(minRad)).toFloat()),
+                    strokeWidth = 2.2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                drawCircle(color = ColorOff, radius = 4.dp.toPx(), center = center)
             }
         }
     }
@@ -702,24 +875,14 @@ private fun Clock12hView(
 @Composable
 private fun TimelineBar12h(intervals: List<TimeInterval>, isPm: Boolean, now: LocalTime?) {
     val halfStartMin = if (isPm) 720 else 0
-    val halfEndMin = if (isPm) 1440 else 720
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
-            .padding(14.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(13.dp))
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(11.dp))
             ) {
-                // 24 steps of 30 min each for the 12h half
                 for (step in 0 until 24) {
                     val midMin = halfStartMin + step * 30 + 15
                     val st = intervals.firstOrNull {
@@ -736,36 +899,30 @@ private fun TimelineBar12h(intervals: List<TimeInterval>, isPm: Boolean, now: Lo
             if (now != null && (now.hour >= 12) == isPm) {
                 val relMin = (now.hour * 60 + now.minute) - halfStartMin
                 val fraction = (relMin / 720f).coerceIn(0f, 1f)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(26.dp)) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(22.dp)) {
                     Box(
                         modifier = Modifier
-                            .offset(x = maxWidth * fraction - 1.5.dp)
-                            .width(3.dp)
+                            .offset(x = maxWidth * fraction - 1.25.dp)
+                            .width(2.5.dp)
                             .fillMaxHeight()
-                            .background(Color.White)
+                            .background(TextPrimary)
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         val labels = if (isPm) listOf("12", "15", "18", "21", "24") else listOf("00", "03", "06", "09", "12")
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            labels.forEach { Text(it, fontSize = 11.sp, color = Color(0xFF94A3B8)) }
+            labels.forEach {
+                Text(it, fontSize = 11.sp, color = TextSecondary, style = TextStyle(fontFeatureSettings = "tnum"))
+            }
         }
     }
 }
 
 @Composable
 private fun HourlyGrid24h(intervals: List<TimeInterval>, currentHour: Int) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(CardDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (row in 0 until 4) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -778,63 +935,21 @@ private fun HourlyGrid24h(intervals: List<TimeInterval>, currentHour: Int) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(40.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(statusColor(st))
-                            .then(
-                                if (isCurrent) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp))
-                                else Modifier
-                            ),
+                            .background(statusColor(st).copy(alpha = if (isCurrent) 1f else 0.78f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "%02d:00".format(hour),
-                            color = Color.White,
-                            fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            fontSize = 12.sp
+                            text = "%02d".format(hour) + if (isCurrent) "•" else "",
+                            color = TextPrimary,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                            style = TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        LegendRow()
-    }
-}
-
-@Composable
-private fun LegendRow() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        LegendItem(ColorOnSolid, "Є")
-        LegendItem(ColorOff, "Немає")
-        LegendItem(ColorMaybe, "Можливо")
-    }
-}
-
-@Composable
-private fun LegendItem(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
-        Text(label, fontSize = 12.sp, color = Color(0xFF94A3B8))
-    }
-}
-
-@Composable
-private fun IntervalRow(iv: TimeInterval) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("${iv.start} – ${iv.end}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White)
-        Text(iv.status.label, color = statusSolidColor(iv.status), fontWeight = FontWeight.Bold, fontSize = 14.sp)
     }
 }
