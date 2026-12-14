@@ -225,12 +225,13 @@ fun MainScreen(
                     Box {
                         OutlinedButton(
                             onClick = { widgetMenuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, BorderDark),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark)
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark),
+                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
                         ) {
-                            Text("⚙ ${widgetMode.label}", fontSize = 12.sp, color = AccentSky, maxLines = 1)
+                            Text("⚙", fontSize = 15.sp, color = AccentSky, maxLines = 1)
                         }
                         DropdownMenu(
                             expanded = widgetMenuExpanded,
@@ -251,12 +252,13 @@ fun MainScreen(
                     OutlinedButton(
                         onClick = onRefresh,
                         enabled = !isLoading,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, BorderDark),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark)
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = SecondaryDark),
+                        modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
                     ) {
-                        Text(if (isLoading) "..." else "↻", fontSize = 14.sp, color = Color.White)
+                        Text(if (isLoading) "..." else "↻", fontSize = 15.sp, color = Color.White)
                     }
                 }
             }
@@ -295,6 +297,7 @@ fun MainScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val todaySelected = selectedTab == 0
+                    val shortTodayDate = schedule.today.date.take(5)
                     Button(
                         onClick = { selectedTab = 0 },
                         modifier = Modifier.weight(1f),
@@ -303,9 +306,9 @@ fun MainScreen(
                             containerColor = if (todaySelected) SecondaryDark else Color.Transparent,
                             contentColor = if (todaySelected) Color.White else Color(0xFF94A3B8)
                         ),
-                        contentPadding = PaddingValues(vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("Сьогодні (${schedule.today.date})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Сьогодні · $shortTodayDate", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = { selectedTab = 1 },
@@ -316,15 +319,15 @@ fun MainScreen(
                             containerColor = if (!todaySelected) SecondaryDark else Color.Transparent,
                             contentColor = if (!todaySelected) Color.White else Color(0xFF94A3B8)
                         ),
-                        contentPadding = PaddingValues(vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("Завтра", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Завтра", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                // View mode + AM/PM row
+                // View mode row (compact buttons so labels never clip)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -332,24 +335,19 @@ fun MainScreen(
                 ) {
                     WidgetDisplayMode.entries.forEach { mode ->
                         val selected = viewMode == mode
-                        FilterChip(
-                            selected = selected,
+                        OutlinedButton(
                             onClick = { viewMode = mode },
-                            label = { Text(mode.label, fontSize = 12.sp, maxLines = 1) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AccentSky.copy(alpha = 0.18f),
-                                selectedLabelColor = AccentSky,
-                                containerColor = CardDark,
-                                labelColor = Color(0xFF94A3B8)
+                            modifier = Modifier.weight(1f).height(34.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (selected) AccentSky else BorderDark),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (selected) AccentSky.copy(alpha = 0.16f) else CardDark,
+                                contentColor = if (selected) AccentSky else Color(0xFF94A3B8)
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = BorderDark,
-                                selectedBorderColor = AccentSky
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                        ) {
+                            Text(mode.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
 
@@ -592,10 +590,10 @@ private fun Clock12hView(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(270.dp)) {
+            Canvas(modifier = Modifier.size(220.dp)) {
                 val strokeWidth = 22.dp.toPx()
                 val pad = 8.dp.toPx()
                 val diameter = size.minDimension - pad * 2 - strokeWidth
