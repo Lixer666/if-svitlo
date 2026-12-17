@@ -425,9 +425,10 @@
       let cursor = "00:00";
       for (const s of sorted) {
         const st = s.status === 1 ? "off" : s.status === 2 ? "maybe" : "on";
+        const end = s.to === "00:00" ? "24:00" : s.to;
         if (s.from > cursor) res.push({ start: cursor, end: s.from, status: "on" });
-        res.push({ start: s.from, end: s.to, status: st });
-        if (s.to > cursor) cursor = s.to;
+        res.push({ start: s.from, end, status: st });
+        if (end > cursor) cursor = end;
       }
       if (cursor < "24:00") res.push({ start: cursor, end: "24:00", status: "on" });
       return res;

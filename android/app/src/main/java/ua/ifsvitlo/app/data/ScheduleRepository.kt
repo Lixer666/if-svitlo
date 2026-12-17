@@ -219,9 +219,12 @@ class ScheduleRepository(private val context: Context) {
         }
         val slots = (0 until rawSlots.length()).map { i ->
             val o = rawSlots.getJSONObject(i)
+            val rawStart = o.getString("from")
+            val rawEnd = o.getString("to")
+            val end = if (rawEnd == "00:00") "24:00" else rawEnd
             Triple(
-                o.getString("from"),
-                o.getString("to"),
+                rawStart,
+                end,
                 when (o.optInt("status", 1)) {
                     1 -> LightStatus.OFF
                     2 -> LightStatus.MAYBE
